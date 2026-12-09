@@ -245,9 +245,9 @@
         <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/70">
           <div class="flex items-center gap-2 text-xs font-bold text-violet-700">
             <span class="px-2 py-0.5 rounded bg-violet-100">08</span>
-            <span>本套房产多机构估价对比</span>
+            <span>市场估价</span>
           </div>
-          <p class="text-xs text-slate-600 mt-1.5">聚焦当前检索门牌房产在 3 家主流平台的独立估价、波动区间与周租评估。</p>
+          <p class="text-xs text-slate-600 mt-1.5">查看当前检索门牌房产在 Domain 的独立市场估价区间与周租评估。</p>
         </div>
 
         <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/70">
@@ -332,7 +332,7 @@
         <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-100 flex items-start gap-3">
           <span id="dot-valuation" class="w-3 h-3 rounded-full bg-violet-500 mt-1.5 shrink-0"></span>
           <div>
-            <div class="text-xs text-slate-500 font-medium">多机构估价中枢</div>
+            <div class="text-xs text-slate-500 font-medium">市场估价</div>
             <div id="glance-valuation" class="text-sm font-bold text-slate-800 mt-0.5">-</div>
           </div>
         </div>
@@ -657,8 +657,8 @@
             <div class="flex items-center gap-2.5">
               <div class="w-8 h-8 rounded-lg bg-violet-100 text-violet-700 flex items-center justify-center font-bold text-sm">08</div>
               <div>
-                <h3 class="text-base font-bold text-slate-900">本套房产多机构独立估价对比 (AVM)</h3>
-                <p id="avm-subtitle-addr" class="text-[11px] text-slate-500">针对当前查询门牌房产在 3 家主流平台的独立估价与租金评估</p>
+                <h3 class="text-base font-bold text-slate-900">市场估价</h3>
+                <p id="avm-subtitle-addr" class="text-[11px] text-slate-500">针对当前查询门牌房产在 Domain 的市场估价与租金评估</p>
               </div>
             </div>
             <span id="avm-confidence-badge" class="px-2.5 py-1 rounded-xl text-xs font-bold bg-violet-50 text-violet-700 border border-violet-200 shrink-0">
@@ -2145,7 +2145,7 @@
       document.getElementById('glance-school').textContent = (r.schools[0] || '-').split('(')[0].trim();
       document.getElementById('glance-planning').textContent = `${r.zoneCode} · ${r.overlays.length === 0 ? '无红线叠加层' : r.overlays.map(o => o.code).join('/')}`;
       document.getElementById('glance-transport').textContent = (r.stations[0] || '-').split('(')[0].trim();
-      document.getElementById('glance-valuation').textContent = `$${r.market.avmMid.toLocaleString()} (${r.market.valuations.length}家对比)`;
+      document.getElementById('glance-valuation').textContent = r.market.avmMid ? `$${r.market.avmMid.toLocaleString()} (Domain 估价)` : '点击查看 Domain 估价';
 
       // 卡片 01：公校学区匹配
       const schoolBadge = document.getElementById('school-zone-badge');
@@ -2422,16 +2422,14 @@
         </div>
       `;
 
-      // 卡片 08：本套房产多机构独立估价对比 (AVM — 严格针对当前门牌房产，不混用 Suburb 区域均值)
-      const reaPropUrl = `https://www.realestate.com.au/property/${cleanSlug}`;
+      // 卡片 08：市场估价（仅保留 Domain 平台估价与链接）
       const domainPropUrl = `https://www.domain.com.au/property-profile/${cleanSlug}`;
-      const propComPropertyUrl = `https://www.property.com.au/vic/${suburbSlug}/${cleanSlug}/`;
 
       const avmSubAddr = document.getElementById('avm-subtitle-addr');
       if (avmSubAddr) {
         avmSubAddr.textContent = mk.specs
-          ? `${r.address}（${mk.specs}）在各平台的独立估价`
-          : `针对当前查询门牌 ${r.address} 的独立物业估价对比`;
+          ? `${r.address}（${mk.specs}）在 Domain 的独立市场估价`
+          : `针对当前查询门牌 ${r.address} 在 Domain 的市场估价`;
       }
 
       const avmBadge = document.getElementById('avm-confidence-badge');
@@ -2439,128 +2437,74 @@
 
       if (hasLiveOrVerifiedPropAvm) {
         const valList = mk.valuations || [];
-        const validMids = valList.filter(v => typeof v.mid === 'number' && v.mid > 0);
-        const consensusMid = validMids.length > 0
-          ? Math.round(validMids.reduce((acc, v) => acc + v.mid, 0) / validMids.length)
-          : mk.avmMid;
-        const consensusLow = validMids.length > 0
-          ? Math.min(...validMids.map(v => v.low || v.mid))
-          : mk.avmLow;
-        const consensusHigh = validMids.length > 0
-          ? Math.max(...validMids.map(v => v.high || v.mid))
-          : mk.avmHigh;
-        const landUnitPrice = mk.landSqm ? Math.round(consensusMid / mk.landSqm) : 0;
+        const domainVal = valList.find(v => /domain/i.test(v.source || '')) || valList[0] || null;
+        const hasDomainMid = domainVal && typeof domainVal.mid === 'number' && domainVal.mid > 0;
+
+        const consensusMid = hasDomainMid ? domainVal.mid : mk.avmMid;
+        const consensusLow = hasDomainMid ? (domainVal.low || domainVal.mid) : mk.avmLow;
+        const consensusHigh = hasDomainMid ? (domainVal.high || domainVal.mid) : mk.avmHigh;
+        const landUnitPrice = (mk.landSqm && consensusMid) ? Math.round(consensusMid / mk.landSqm) : 0;
 
         avmBadge.className = 'px-2.5 py-1 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0';
-        avmBadge.textContent = `✓ 本套房产已核验 (${validMids.length}/${valList.length} 平台有公开估价)`;
+        avmBadge.textContent = hasDomainMid ? '✓ Domain 市场估价已核验' : '✓ 市场估价档案已核验';
 
         document.getElementById('avm-valuation-container').innerHTML = `
-          <div class="p-4 rounded-xl bg-gradient-to-r from-violet-50 to-indigo-50 border border-violet-200/80">
-            <div class="flex flex-wrap items-center justify-between gap-1 text-xs text-violet-800 font-semibold">
-              <span>本套房产综合估价中枢 (${r.address})</span>
-              <span>${mk.specs ? mk.specs : `独立地块约 ${mk.landSqm} ㎡`}${landUnitPrice ? ` · 折合 $${landUnitPrice.toLocaleString()}/㎡` : ''}</span>
-            </div>
-            <div class="text-2xl font-bold text-violet-950 mt-1">$${consensusMid.toLocaleString()}</div>
-            <div class="mt-2.5">
-              <div class="flex justify-between text-[11px] text-slate-600 mb-1">
-                <span>本套估价下限: <strong>$${consensusLow.toLocaleString()}</strong></span>
-                <span>本套估价上限: <strong>$${consensusHigh.toLocaleString()}</strong></span>
+          ${consensusMid ? `
+            <div class="p-4 rounded-xl bg-gradient-to-r from-violet-50 to-indigo-50 border border-violet-200/80">
+              <div class="flex flex-wrap items-center justify-between gap-1 text-xs text-violet-800 font-semibold">
+                <span>Domain 市场估价 (${r.address})</span>
+                <span>${mk.specs ? mk.specs : `独立地块约 ${mk.landSqm} ㎡`}${landUnitPrice ? ` · 折合 $${landUnitPrice.toLocaleString()}/㎡` : ''}</span>
               </div>
-              <div class="w-full h-2 bg-violet-200 rounded-full overflow-hidden flex">
-                <div class="w-1/4 bg-violet-300"></div>
-                <div class="w-2/4 bg-violet-600"></div>
-                <div class="w-1/4 bg-violet-400"></div>
+              <div class="text-2xl font-bold text-violet-950 mt-1">$${consensusMid.toLocaleString()}</div>
+              <div class="mt-2.5">
+                <div class="flex justify-between text-[11px] text-slate-600 mb-1">
+                  <span>估价下限: <strong>$${consensusLow.toLocaleString()}</strong></span>
+                  <span>估价上限: <strong>$${consensusHigh.toLocaleString()}</strong></span>
+                </div>
+                <div class="w-full h-2 bg-violet-200 rounded-full overflow-hidden flex">
+                  <div class="w-1/4 bg-violet-300"></div>
+                  <div class="w-2/4 bg-violet-600"></div>
+                  <div class="w-1/4 bg-violet-400"></div>
+                </div>
               </div>
             </div>
-          </div>
+          ` : ''}
 
-          <div class="space-y-2">
-            <div class="flex items-center justify-between text-xs font-bold text-slate-700">
-              <span>本套房产在主流估价机构的独立估值明细</span>
-              <span class="text-[11px] font-normal text-slate-500">仅展示单套门牌数据</span>
-            </div>
-
-            <div class="divide-y divide-slate-200/80 border border-slate-200 rounded-xl overflow-hidden bg-white">
-              ${valList.map((v, idx) => {
-                const hasVal = typeof v.mid === 'number' && v.mid > 0;
-                return `
-                  <div class="p-3 ${idx === 0 ? 'bg-violet-50/30' : 'bg-white'} flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div class="min-w-0">
-                      <div class="flex flex-wrap items-center gap-1.5">
-                        <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-violet-100 text-violet-800">平台 ${idx + 1}</span>
-                        <span class="text-xs sm:text-sm font-bold text-slate-900">${v.source}</span>
-                        <span class="text-[10px] text-slate-400">· ${v.updated || '最新档案'}</span>
-                      </div>
-                      ${v.note ? `<div class="text-[11px] text-slate-500 mt-1">${v.note}</div>` : ''}
-                    </div>
-                    <div class="sm:text-right shrink-0">
-                      ${hasVal ? `
-                        <div class="text-sm font-bold text-violet-900">$${v.mid.toLocaleString()}</div>
-                        <div class="text-[11px] text-slate-500">区间 $${((v.low || v.mid) / 10000).toFixed(1)}万–$${((v.high || v.mid) / 10000).toFixed(1)}万${v.rent ? ` · 租 $${v.rent}/周` : ''}</div>
-                      ` : `
-                        <div class="text-xs font-semibold text-amber-700">该平台暂未公开此门牌估价</div>
-                        <div class="text-[10px] text-slate-400">不以区域均价替代</div>
-                      `}
-                    </div>
-                  </div>
-                `;
-              }).join('')}
-            </div>
-          </div>
-
-          <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 bg-slate-50 px-3 py-2 rounded-xl border border-slate-200/70">
-            <span>核验本套门牌官方原档：</span>
-            <div class="flex flex-wrap gap-2 font-semibold">
-              <a href="${reaPropUrl}" target="_blank" rel="noopener noreferrer" class="text-rose-700 hover:underline">realestate.com.au ↗</a>
-              <span>·</span>
-              <a href="${domainPropUrl}" target="_blank" rel="noopener noreferrer" class="text-emerald-700 hover:underline">Domain ↗</a>
-              <span>·</span>
-              <a href="${propComPropertyUrl}" target="_blank" rel="noopener noreferrer" class="text-blue-700 hover:underline">property.com.au ↗</a>
+          <div class="border border-slate-200 rounded-xl overflow-hidden bg-white">
+            <div class="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">Domain</span>
+                  <span class="text-xs sm:text-sm font-bold text-slate-900">Domain Property Profile 市场估价</span>
+                  ${domainVal && domainVal.updated ? `<span class="text-[10px] text-slate-400">· ${domainVal.updated}</span>` : ''}
+                </div>
+                <div class="text-[11px] text-slate-500 mt-1">
+                  ${hasDomainMid
+                    ? `区间 $${((domainVal.low || domainVal.mid) / 10000).toFixed(1)}万–$${((domainVal.high || domainVal.mid) / 10000).toFixed(1)}万${domainVal.rent ? ` · 预估周租 $${domainVal.rent}/周` : ''}`
+                    : `点击右侧按钮在 Domain 查看 ${r.address} 的最新市场估价档案`}
+                </div>
+              </div>
+              <a href="${domainPropUrl}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold text-xs shrink-0 text-center transition">
+                前往 Domain 查看 ↗
+              </a>
             </div>
           </div>
         `;
       } else {
-        // 未直连云端实时检索的门牌：绝不拿 Suburb 区域均价冒充单套房产估价，提供直达门牌官方档案链接 + 自动调用 /api/lookup
-        avmBadge.className = 'px-2.5 py-1 rounded-xl text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200 shrink-0';
-        avmBadge.textContent = '单套门牌待直连核验 (不使用区域均价替代)';
+        avmBadge.className = 'px-2.5 py-1 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0';
+        avmBadge.textContent = 'Domain 市场估价直达';
 
         document.getElementById('avm-valuation-container').innerHTML = `
-          <div class="divide-y divide-slate-200/80 border border-slate-200 rounded-xl overflow-hidden bg-white">
-            <div class="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div class="border border-slate-200 rounded-xl overflow-hidden bg-white">
+            <div class="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <div class="flex items-center gap-1.5">
-                  <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-800">平台 1</span>
-                  <span class="text-xs sm:text-sm font-bold text-slate-900">realestate.com.au (realEstimate™ / PropTrack)</span>
-                </div>
-                <div class="text-[11px] text-slate-500 mt-0.5">查看 ${r.address} 的独立门牌估价区间与租金评估</div>
-              </div>
-              <a href="${reaPropUrl}" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs shrink-0 text-center transition">
-                查本套估价 ↗
-              </a>
-            </div>
-
-            <div class="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div>
-                <div class="flex items-center gap-1.5">
-                  <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-100 text-blue-800">平台 2</span>
-                  <span class="text-xs sm:text-sm font-bold text-slate-900">property.com.au (PropTrack 独立地块与户型模型)</span>
-                </div>
-                <div class="text-[11px] text-slate-500 mt-0.5">核验 ${r.address} 的土地面积、建筑年份与独立地块估值</div>
-              </div>
-              <a href="${propComPropertyUrl}" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-bold text-xs shrink-0 text-center transition">
-                查本套档案 ↗
-              </a>
-            </div>
-
-            <div class="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div>
-                <div class="flex items-center gap-1.5">
-                  <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">平台 3</span>
+                  <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">Domain</span>
                   <span class="text-xs sm:text-sm font-bold text-slate-900">Domain (Domain Property Profile 单套物业档案)</span>
                 </div>
-                <div class="text-[11px] text-slate-500 mt-0.5">查看 ${r.address} 的 Domain 独立估价高/中/低区间</div>
+                <div class="text-[11px] text-slate-500 mt-0.5">查看 ${r.address} 的 Domain 独立市场估价高/中/低区间</div>
               </div>
-              <a href="${domainPropUrl}" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold text-xs shrink-0 text-center transition">
+              <a href="${domainPropUrl}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold text-xs shrink-0 text-center transition">
                 查本套估价 ↗
               </a>
             </div>
@@ -2789,13 +2733,10 @@
       };
 
       const hasPropAvm = Boolean(r.isVerifiedProperty || r.isLiveVerified);
-      const valLines = hasPropAvm
-        ? (r.market.valuations || [])
-            .map(v => typeof v.mid === 'number' && v.mid > 0
-              ? `${v.source} $${v.mid.toLocaleString()} (区间 $${((v.low||v.mid)/10000).toFixed(1)}万-$${((v.high||v.mid)/10000).toFixed(1)}万${v.rent ? `, 租 $${v.rent}/周` : ''})`
-              : `${v.source} 暂未公开此门牌估价`)
-            .join('；')
-        : `单套门牌待核验（不使用区域均价替代，请通过 realestate.com.au / property.com.au / Domain 核查 ${r.address}）`;
+      const domainItem = (r.market.valuations || []).find(v => /domain/i.test(v.source || '')) || (r.market.valuations || [])[0];
+      const valLines = (hasPropAvm && domainItem && typeof domainItem.mid === 'number' && domainItem.mid > 0)
+        ? `Domain 市场估价 $${domainItem.mid.toLocaleString()} (区间 $${((domainItem.low||domainItem.mid)/10000).toFixed(1)}万-$${((domainItem.high||domainItem.mid)/10000).toFixed(1)}万${domainItem.rent ? `, 租 $${domainItem.rent}/周` : ''})`
+        : `请前往 Domain 查看 ${r.address} 的市场估价`;
 
       const summary = `【Terry的房产检索工具 · 房屋深度尽调报告】
 📍 目标地址：${r.address}
@@ -2808,7 +2749,7 @@
 5️⃣ 附近公屋分布：本区社会住房占比 ${r.socialHousing.ratio}（均值 ${r.socialHousing.melbAvg}），500m内：${r.socialHousing.dist500m}
 6️⃣ 周边公开开发项目：${devSummary}
 7️⃣ 该区域过去10年交易统计：${areaStatsSummary}
-8️⃣ 多家主流机构公开估价对比：${valLines}
+8️⃣ 市场估价：${valLines}
 9️⃣ 租金与投资回报：按买入价 $${calc.price.toLocaleString()}、周租 $${calc.weeklyRent}/周计，毛回报率 ${calc.grossYield}%，净回报率 ${calc.netYield}%
 
 ⚠️ 免责声明：以上数据由 AI 自动截取公开信息生成，不保证真实性与准确性，请自行向官方机构核实。
