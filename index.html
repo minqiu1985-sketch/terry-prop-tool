@@ -676,7 +676,7 @@
               <div class="w-8 h-8 rounded-lg bg-teal-100 text-teal-700 flex items-center justify-center font-bold text-sm">09</div>
               <div>
                 <h3 class="text-base font-bold text-slate-900">租金预估与投资收益测算</h3>
-                <p class="text-[11px] text-slate-500">自定义买入价、周租金与贷款条件 · 实时测算毛/净回报率与现金流</p>
+                <p class="text-[11px] text-amber-700 font-medium">提示：需要手动输入房产价值，否则会按照区域价值计算</p>
               </div>
             </div>
             <span id="yield-gross-badge" class="px-2.5 py-1 rounded-xl text-xs font-bold bg-teal-50 text-teal-700 border border-teal-200 shrink-0">
@@ -2525,16 +2525,6 @@
         avmBadge.textContent = '单套门牌待直连核验 (不使用区域均价替代)';
 
         document.getElementById('avm-valuation-container').innerHTML = `
-          <div class="p-4 rounded-xl bg-amber-50/80 border border-amber-200 space-y-2.5">
-            <div class="flex flex-wrap items-center justify-between gap-1">
-              <span class="text-xs sm:text-sm font-bold text-amber-950">📍 目标物业：${r.address}</span>
-              <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-white text-amber-800 border border-amber-200">仅限单套门牌口径</span>
-            </div>
-            <p class="text-xs text-amber-900 leading-relaxed">
-              为避免不同占地、房龄与装修的房屋产生误导，<strong>本栏绝不使用 ${r.suburb} 区域均价冒充本套房产估价</strong>。当前本地静态模式下未预存该具体门牌的独立 AVM 档案，请点击下方对应门牌直达链接查看三大机构针对本套房子的实时估价（部署至 Vercel 并配置 <code>GEMINI_API_KEY</code> 后可自动抓取并回填此处）：
-            </p>
-          </div>
-
           <div class="divide-y divide-slate-200/80 border border-slate-200 rounded-xl overflow-hidden bg-white">
             <div class="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
@@ -2575,10 +2565,6 @@
               </a>
             </div>
           </div>
-
-          <div class="text-[11px] text-slate-500 bg-slate-50 px-3 py-2 rounded-xl border border-slate-200/70">
-            <strong>人工免费精准查价：</strong>如需获取本套房产的 CoreLogic / RP Data 专业银行级估价报告，可添加过户师 <strong>Terry 微信（Terryatau）</strong> 免费代查。
-          </div>
         `;
       }
 
@@ -2591,6 +2577,11 @@
       if (!container) return;
 
       container.innerHTML = `
+        <div class="px-3 py-2 rounded-xl bg-amber-50/90 border border-amber-200 text-[11px] text-amber-900 flex items-center gap-1.5">
+          <span>⚠️</span>
+          <span><strong>计算基准提示：</strong>需要手动输入房产价值，否则会按照区域价值计算。</span>
+        </div>
+
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
           <div>
             <label class="block text-[11px] font-medium text-slate-500 mb-1">预估买入价 (AUD)</label>
