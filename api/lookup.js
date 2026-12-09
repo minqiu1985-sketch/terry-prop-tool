@@ -1,4 +1,4 @@
-// api/lookup.js - 与 index_2.html 完全对齐（第 07 项：该区域过去 10 年交易统计 2016–2026）
+// api/lookup.js - 与 index.html (v2) 完全对齐（第 07 项：区域 10 年交易统计 2016–2026 · 第 08 项：本套门牌房产独立估价对比）
 const MEMORY_CACHE = new Map();
 const RATE_LIMIT_MAP = new Map();
 
@@ -83,7 +83,10 @@ export default async function handler(req, res) {
 【核心准确性要求】
 1. 必须严格保留真实门牌号、真实 Suburb 名称与 4 位维州邮编（严禁将 Wyndham Vale、Glen Waverley 等具体 Suburb 错误写成 Melbourne）。
 2. 第 07 项「areaStats10y」为【该区域过去 10 年交易统计 (2016–2026)】：请检索该门牌所属 Suburb 的独立屋（House）在 2016 至 2026 年间的年度中位价走势（median）与年度成交套数（volume），输出 2016 到 2026 共 11 个年份的数据点。
-3. 多家主流机构估价对比中，若某平台未公开该具体门牌估价，mid 必须填 null，并在 range 中标注“该平台暂未公开此门牌具体估价”，严禁编造数字。
+3. 第 08 项「valuations」与「avmLow / avmMid / avmHigh / weeklyRent」必须严格针对当前查询的【这一套具体门牌房产 "${cleanAddress}"】的独立估价（Property-specific AVM），严禁拿所属 Suburb 区域中位价冒充单套房产估价！
+   - 请分别检索 "${cleanAddress}" 在 realestate.com.au (realEstimate™ / PropTrack)、property.com.au (PropTrack 独立地块模型)、Domain (Domain Property Profile) 三大平台针对该门牌的独立估价中位值（mid）、低值（low）、高值（high）及预估周租（rent）。
+   - 若某平台未公开该具体门牌的估价，mid 必须填 null，并在 note 中标注“该平台暂未公开此门牌具体估价”，严禁编造或用区域均价替代。
+   - 若三家平台中有至少一家返回了有效数字 mid，请将有效平台的 mid 平均值写入顶层 avmMid（有效 low 最小值写入 avmLow，有效 high 最大值写入 avmHigh）；若三家平台均未公开该门牌估价（全部为 null），请将顶层 avmLow / avmMid / avmHigh 设为 null。
 
 【必须严格遵守的 JSON 输出结构】
 {
@@ -229,6 +232,24 @@ export default async function handler(req, res) {
     const parsedData = JSON.parse(jsonMatch[0]);
     parsedData.isLiveVerified = true;
 
+    // 严格校准第 08 项单套房产估价汇总字段，防止模型误填区域均价
+    if (Array.isArray(parsedData.valuations)) {
+      const validVals = parsedData.valuations.filter(v => v && typeof v.mid === 'number' && v.mid > 0);
+      if (validVals.length > 0) {
+        parsedData.avmMid = Math.round(validVals.reduce((s, v) => s + v.mid, 0) / validVals.length);
+        parsedData.avmLow = Math.min(...validVals.map(v => (typeof v.low === 'number' && v.low > 0) ? v.low : v.mid));
+        parsedData.avmHigh = Math.max(...validVals.map(v => (typeof v.high === 'number' && v.high > 0) ? v.high : v.mid));
+        const validRents = validVals.filter(v => typeof v.rent === 'number' && v.rent > 0);
+        if (validRents.length > 0) {
+          parsedData.weeklyRent = Math.round(validRents.reduce((s, v) => s + v.rent, 0) / validRents.length);
+        }
+      } else {
+        parsedData.avmLow = null;
+        parsedData.avmMid = null;
+        parsedData.avmHigh = null;
+      }
+    }
+
     MEMORY_CACHE.set(cacheKey, { ts: Date.now(), data: parsedData });
 
     return res.status(200).json({ ...parsedData, cached: false });
@@ -309,9 +330,9 @@ function buildQuotaFallback(rawAddress, reasonNote) {
       { source: 'property.com.au (PropTrack 独立地块模型)', mid: null, low: null, high: null, rent: null, updated: '官方原档', note: '该平台暂未公开此门牌具体估价' },
       { source: 'Domain (Domain Property Profile)', mid: null, low: null, high: null, rent: null, updated: '官方原档', note: '该平台暂未公开此门牌具体估价' }
     ],
-    avmLow: 600000,
-    avmMid: 650000,
-    avmHigh: 700000,
+    avmLow: null,
+    avmMid: null,
+    avmHigh: null,
     weeklyRent: 460
   };
 }
