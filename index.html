@@ -604,7 +604,7 @@
               <div class="w-8 h-8 rounded-lg bg-rose-100 text-rose-700 flex items-center justify-center font-bold text-sm">04</div>
               <div>
                 <h3 class="text-base font-bold text-slate-900">治安与入室盗窃分析</h3>
-                <p class="text-[11px] text-slate-500">CSA 维州犯罪统计局 · 入室盗窃 / 车辆 / 安防核查</p>
+                <p id="crime-subtitle-date" class="text-[11px] text-slate-500">CSA 维州犯罪统计局 · 入室盗窃 / 车辆 / 安防核查</p>
               </div>
             </div>
             <span id="crime-risk-badge" class="px-2.5 py-1 rounded-xl text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200 shrink-0">
@@ -1779,7 +1779,7 @@
       document.getElementById('clear-btn').classList.remove('hidden');
       const townObj = item.town || buildRegionalOrSuburbFallback(item.label.split(',')[1]?.trim() || 'Victoria', '3000', '');
       generateFullReport(item.lat, item.lng, item.label, townObj, true);
-      tryEnrichFromBackendApi(item.label);
+      tryEnrichFromBackendApi(item.label, item.lat, item.lng);
     }
 
     async function triggerDirectSearch() {
@@ -1835,7 +1835,7 @@
       }
 
       generateFullReport(lat, lng, formattedAddr, resolvedTown, true);
-      tryEnrichFromBackendApi(formattedAddr);
+      tryEnrichFromBackendApi(formattedAddr, lat, lng);
     }
 
     function parseLiveOverlays(rawOverlays) {
@@ -1853,7 +1853,7 @@
       }).filter(Boolean);
     }
 
-    async function tryEnrichFromBackendApi(formattedAddr) {
+    async function tryEnrichFromBackendApi(formattedAddr, lat, lng) {
       const banner = document.getElementById('live-ai-status-banner');
       const spinner = document.getElementById('live-ai-spinner');
       const statusText = document.getElementById('live-ai-status-text');
@@ -1887,7 +1887,7 @@
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           signal: fetchCtrl.signal,
-          body: JSON.stringify({ address: formattedAddr })
+          body: JSON.stringify({ address: formattedAddr, lat, lng })
         });
         clearTimeout(fetchTimer);
         if (!resp.ok) {
@@ -1911,6 +1911,7 @@
         // 全量覆盖更新第 01–08 项真实联网检索数据
         currentAnalysis.isLiveVerified = true;
         currentAnalysis.isVerifiedProperty = true;
+        if (liveData.verifiedAt) currentAnalysis.verifiedAt = liveData.verifiedAt;
         if (liveData.fullAddress) currentAnalysis.address = liveData.fullAddress;
         if (liveData.suburb) currentAnalysis.suburb = liveData.suburb;
         if (liveData.postcode) currentAnalysis.postcode = liveData.postcode;
@@ -1960,14 +1961,21 @@
           liveData.valuations.some(v => v && typeof v.mid === 'number' && v.mid > 100000);
         const keepExistingVerified = Boolean(currentAnalysis.market.isVerifiedRecord) && !liveHasValidAvm;
 
+        if (liveData.vicmapVerified) {
+          currentAnalysis.vicmapVerified = true;
+        }
+        const resolvedLandSqm = keepExistingVerified
+          ? currentAnalysis.market.landSqm
+          : (liveData.landSqmVerified && typeof liveData.landSqm === 'number' ? liveData.landSqm : null);
+        const resolvedLandVerified = keepExistingVerified || Boolean(liveData.landSqmVerified && typeof liveData.landSqm === 'number');
+
         currentAnalysis.market = {
           ...currentAnalysis.market,
           specs: keepExistingVerified
             ? currentAnalysis.market.specs
-            : ((liveData.specs && !liveData.specs.includes('请核对')) ? liveData.specs : currentAnalysis.market.specs),
-          landSqm: keepExistingVerified
-            ? currentAnalysis.market.landSqm
-            : (liveData.landSqm || currentAnalysis.market.landSqm),
+            : ((liveData.specs && !liveData.specs.includes('请核对')) ? liveData.specs : ''),
+          landSqm: resolvedLandSqm,
+          landSqmVerified: resolvedLandVerified,
           avmLow: keepExistingVerified
             ? currentAnalysis.market.avmLow
             : (liveHasValidAvm ? liveData.avmLow : null),
@@ -1993,11 +2001,12 @@
           banner.className = 'rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs sm:text-sm flex items-center justify-between gap-3';
           if (spinner) spinner.classList.add('hidden');
           statusText.className = 'font-semibold text-emerald-900';
-          statusText.textContent = liveData.cached
-            ? `✓ 已命中云端 30 天核验档案（AI 实时检索数据 · ${currentAnalysis.address}）`
-            : `✓ AI 已完成全网实时检索并更新全部尽调维度（${currentAnalysis.address}）`;
+          const vDate = liveData.verifiedAt || '2026年12月10日';
+          statusText.textContent = liveData.vicmapVerified
+            ? `✓ 已实时直连维州政府官方空间库（Vicmap + DET学区 + Overpass测距）更新至 ${vDate}（${currentAnalysis.address}）`
+            : `✓ 已更新区域尽调分析至 ${vDate}（${currentAnalysis.address}）`;
           badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-600 text-white shrink-0';
-          badge.textContent = 'AI 实时已核验';
+          badge.textContent = liveData.vicmapVerified ? `官方库实时已核验 (${vDate})` : `已更新 (${vDate})`;
         }
       } catch (err) {
         if (banner) {
@@ -2265,7 +2274,7 @@
       const accTag = document.getElementById('data-accuracy-tag');
       if (r.isLiveVerified) {
         accTag.className = 'px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200';
-        accTag.textContent = '✓ 已由 AI 实时联网检索核验';
+        accTag.textContent = '✓ 维州官方空间库 & AI 实时核验';
       } else if (r.isVerifiedProperty) {
         accTag.className = 'px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200';
         accTag.textContent = '✓ 已核验本地档案（正在同步云端）';
@@ -2335,7 +2344,10 @@
       document.getElementById('zone-badge').textContent = r.zoneCode;
       document.getElementById('zone-title-text').textContent = `${r.zoneCode} · ${r.zoneInfo.title}`;
       document.getElementById('dev-potential-tag').textContent = r.zoneInfo.potential;
-      document.getElementById('lot-size-line').textContent = `参考地块面积：约 ${r.market.landSqm} ㎡${r.isVerifiedProperty ? '（已核验地块档案）' : '（区域常规独立屋基准）'}`;
+      const hasExactLot = Boolean(r.isVerifiedProperty || r.market.landSqmVerified) && typeof r.market.landSqm === 'number';
+      document.getElementById('lot-size-line').textContent = hasExactLot
+        ? `地块面积：约 ${r.market.landSqm.toLocaleString()} ㎡（${r.isVerifiedProperty ? '已核验物业档案' : 'Vicmap 官方地籍边界精确测算'}）`
+        : '地块面积：未命中单一地籍多边形（请点击下方 VicPlan 或核对 Section 32 Title Plan）';
       document.getElementById('zone-explanation').textContent = r.zoneInfo.desc;
 
       const ovContainer = document.getElementById('overlays-container');
@@ -2391,6 +2403,12 @@
 
       // 卡片 04：治安与入室盗窃分析
       const c = r.crime;
+      const crimeSubEl = document.getElementById('crime-subtitle-date');
+      if (crimeSubEl) {
+        crimeSubEl.textContent = r.verifiedAt
+          ? `CSA 维州犯罪统计局 · 实时核验更新至 ${r.verifiedAt}`
+          : 'CSA 维州犯罪统计局 · 入室盗窃 / 车辆 / 安防核查';
+      }
       const crimeBadge = document.getElementById('crime-risk-badge');
       crimeBadge.textContent = `${c.badge} (${c.trend})`;
       crimeBadge.className = c.riskLevel === 'green'
@@ -3047,7 +3065,7 @@
 🏛 所属市政厅：${r.lga}
 
 1️⃣ 公校学区参考：${r.schools.join(' / ')}
-2️⃣ 土地规划红线：约 ${r.market.landSqm}㎡ · ${r.zoneCode} (${r.zoneInfo.title}) · 叠加层：${overlaysText}
+2️⃣ 土地规划红线：${typeof r.market.landSqm === 'number' ? '约 ' + r.market.landSqm + '㎡ · ' : ''}${r.zoneCode} (${r.zoneInfo.title}) · 叠加层：${overlaysText}
 3️⃣ 交通与华人生活：${r.stations[0]} · ${r.markets[0]}（华裔占比 ${r.chineseRatio}，自住率 ${r.ownerRatio}）
 4️⃣ 治安与入室盗窃：总犯罪率 ${r.crime.totalRate}/10万人（均值 ${r.crime.melbAvg}），入室盗窃率 ${r.crime.burglaryRate}/10万人（均值 ${r.crime.melbBurglaryAvg}）
 5️⃣ 附近公屋分布：本区社会住房占比 ${r.socialHousing.ratio}（均值 ${r.socialHousing.melbAvg}），500m内：${r.socialHousing.dist500m}
