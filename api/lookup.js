@@ -274,30 +274,44 @@ async function queryVicCsaCrimeStats(suburbName, postcode, signal) {
   }
 }
 
-// 5. 解析单套房产在 property.com.au / realestate.com.au / Domain 的精确官方页面链接
+// 5. 并发解析单套房产在 property.com.au / realestate.com.au / Domain 的精确门牌档案链接（免注册 · 零重搜直达）
 async function resolveExactPortalUrls(cleanAddress, signal) {
   const streetPart = (cleanAddress.split(',')[0] || '').trim();
   if (!/^\d/.test(streetPart)) return {};
 
   const queryAddr = cleanAddress.replace(/\bVIC\b/i, '').trim();
   const out = {};
+  const headers = {
+    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'
+  };
 
-  try {
-    const resp = await fetch(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(`"${queryAddr}" site:property.com.au OR site:realestate.com.au`)}`, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
-      },
-      signal
-    });
-    if (!resp.ok) return out;
-    const html = await resp.text();
+  const searchDdg = async (q) => {
+    try {
+      const resp = await fetch(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(q)}`, { headers, signal });
+      if (!resp.ok) return '';
+      return await resp.text();
+    } catch (e) {
+      return '';
+    }
+  };
 
-    const propMatch = html.match(/https?:\/\/www\.property\.com\.au\/vic\/[a-z0-9\-]+\/[a-z0-9\-]+\/[a-z0-9\-]+-pid-\d+\//i);
+  const [propHtml, reaAndDomainHtml] = await Promise.all([
+    searchDdg(`site:property.com.au/vic/ "${queryAddr}"`),
+    searchDdg(`"${queryAddr}" (site:realestate.com.au/property/ OR site:domain.com.au/property-profile/)`)
+  ]);
+
+  if (propHtml) {
+    const propMatch = propHtml.match(/https?:\/\/www\.property\.com\.au\/vic\/[a-z0-9\-]+\/[a-z0-9\-]+\/[a-z0-9\-]+-pid-\d+\//i);
     if (propMatch) out.propComExactUrl = propMatch[0];
+  }
 
-    const reaMatch = html.match(/https?:\/\/www\.realestate\.com\.au\/property\/[a-z0-9\-]+-vic-\d{4}\//i);
+  if (reaAndDomainHtml) {
+    const reaMatch = reaAndDomainHtml.match(/https?:\/\/www\.realestate\.com\.au\/property\/[a-z0-9\-]+-vic-\d{4}\//i);
     if (reaMatch) out.reaExactUrl = reaMatch[0];
-  } catch (e) {}
+
+    const domMatch = reaAndDomainHtml.match(/https?:\/\/www\.domain\.com\.au\/property-profile\/[a-z0-9\-]+-vic-\d{4}/i);
+    if (domMatch) out.domainExactUrl = domMatch[0];
+  }
 
   return out;
 }
@@ -395,7 +409,8 @@ export default async function handler(req, res) {
       markets: (realPois && Array.isArray(realPois.markets) && realPois.markets.length > 0) ? realPois.markets : null,
       csaLiveStats: csaLiveStats || null,
       propComExactUrl: exactPortalUrls.propComExactUrl || null,
-      reaExactUrl: exactPortalUrls.reaExactUrl || null
+      reaExactUrl: exactPortalUrls.reaExactUrl || null,
+      domainExactUrl: exactPortalUrls.domainExactUrl || null
     };
 
     MEMORY_CACHE.set(cacheKey, { ts: Date.now(), data: responsePayload });

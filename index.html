@@ -560,7 +560,7 @@
             <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 bg-slate-50 px-3 py-2.5 rounded-xl border border-slate-200/80">
               <span class="font-medium">维州官方规划与区划原图核验：</span>
               <div class="flex flex-wrap gap-2.5 font-semibold">
-                <a href="https://mapshare.vic.gov.au/vicplan/" target="_blank" rel="noopener noreferrer" class="text-blue-700 hover:underline">VicPlan 官方规划地图 ↗</a>
+                <a href="https://mapshare.vic.gov.au/vicplan/" target="_blank" rel="noopener noreferrer" onclick="copyAndOpenOfficialPortal(event, this.href, currentAnalysis ? currentAnalysis.address : '', 'VicPlan')" class="text-blue-700 hover:underline">复制地址并打开 VicPlan ↗</a>
                 <span>·</span>
                 <a href="https://www.planning.vic.gov.au/schemes-and-amendments/browse-planning-schemes" target="_blank" rel="noopener noreferrer" class="text-amber-700 hover:underline">维州规划法规库 ↗</a>
               </div>
@@ -1323,8 +1323,10 @@
         if (!currentAnalysis || currentAnalysis.address.toLowerCase() !== formattedAddr.toLowerCase()) return;
 
         if (liveData.verifiedAt) currentAnalysis.verifiedAt = liveData.verifiedAt;
+        currentAnalysis.portalLookupPending = false;
         if (liveData.propComExactUrl) currentAnalysis.propComExactUrl = liveData.propComExactUrl;
         if (liveData.reaExactUrl) currentAnalysis.reaExactUrl = liveData.reaExactUrl;
+        if (liveData.domainExactUrl) currentAnalysis.domainExactUrl = liveData.domainExactUrl;
         if (liveData.lga) currentAnalysis.lga = liveData.lga;
 
         if (liveData.zoneCode) {
@@ -1384,6 +1386,10 @@
           }
         }
       } catch (err) {
+        if (currentAnalysis) {
+          currentAnalysis.portalLookupPending = false;
+          renderReportUI(currentAnalysis);
+        }
         if (banner) {
           banner.className = 'rounded-2xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs flex items-center justify-between gap-3';
           if (spinner) spinner.classList.add('hidden');
@@ -1580,6 +1586,8 @@
         csaLiveStats: null,
         propComExactUrl: null,
         reaExactUrl: null,
+        domainExactUrl: null,
+        portalLookupPending: true,
         isLiveVerified: false
       };
 
@@ -1658,7 +1666,7 @@
               </span>
               <span class="text-xs sm:text-sm font-semibold text-slate-800">${s}</span>
             </div>
-            <a href="https://www.findmyschool.vic.gov.au/" target="_blank" rel="noopener noreferrer" class="text-[11px] font-semibold text-blue-600 hover:underline shrink-0">官网原图 ↗</a>
+            <a href="https://www.findmyschool.vic.gov.au/" target="_blank" rel="noopener noreferrer" onclick="copyAndOpenOfficialPortal(event, this.href, '${r.address.replace(/'/g, "")}', 'Find My School')" class="text-[11px] font-semibold text-blue-600 hover:underline shrink-0">复制地址并核对 ↗</a>
           </div>
         `).join('');
       } else {
@@ -1670,8 +1678,8 @@
               <div class="font-bold text-slate-900">维州政府官方学区查询系统 (Find My School)</div>
               <div class="text-[11px] text-slate-500 mt-0.5">输入 <strong>${r.address}</strong> 可查看当年最新小学与中学学区边界</div>
             </div>
-            <a href="https://www.findmyschool.vic.gov.au/" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shrink-0 text-center transition">
-              前往 Find My School ↗
+            <a href="https://www.findmyschool.vic.gov.au/" target="_blank" rel="noopener noreferrer" onclick="copyAndOpenOfficialPortal(event, this.href, '${r.address.replace(/'/g, "")}', 'Find My School')" class="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shrink-0 text-center transition">
+              复制地址并前往官网 ↗
             </a>
           </div>
         `;
@@ -1800,8 +1808,8 @@
               <div class="font-bold text-slate-900">维州犯罪统计局 (Crime Statistics Agency Victoria)</div>
               <div class="text-[11px] text-slate-500 mt-0.5">输入 <strong>${r.suburb}${r.postcode ? ' ' + r.postcode : ''}</strong> 或 <strong>${r.lga}</strong> 查看最新官方犯罪率与入室盗窃数据</div>
             </div>
-            <a href="${csaUrl}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shrink-0 text-center transition">
-              前往 CSA 官网 ↗
+            <a href="${csaUrl}" target="_blank" rel="noopener noreferrer" onclick="copyAndOpenOfficialPortal(event, this.href, '${r.suburb.replace(/'/g, "")}', 'CSA 犯罪统计局')" class="px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shrink-0 text-center transition">
+              复制区域并前往官网 ↗
             </a>
           </div>
         `;
@@ -1913,29 +1921,39 @@
       const reaExactSlug = `${abbrStreetPart}-${r.suburb}-vic-${r.postcode}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
       const hasStreetNum = /^\d/.test(streetOnlyPart);
 
+      const normalizedUnitStreet = streetOnlyPart.replace(/^unit\s+/i, '').replace(/\//g, '-');
+      const unitAbbrStreet = toAuStreetAbbr(normalizedUnitStreet);
+      const unitReaSlug = `${unitAbbrStreet}-${r.suburb}-vic-${r.postcode}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      const unitDomainSlug = `${normalizedUnitStreet}, ${r.suburb} VIC ${r.postcode}`.toLowerCase().replace(/,/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
       const reaPropUrl = r.reaExactUrl
         || (hasStreetNum && abbrStreetSlug && r.postcode
-          ? `https://www.realestate.com.au/property/${reaExactSlug}/`
+          ? `https://www.realestate.com.au/property/${unitReaSlug}/`
           : reaSuburbUrl);
 
-      // property.com.au 单套房产带 PID 链接（若后端解析到则直达，否则通过站内精确门牌搜索直达该套房产）
+      // property.com.au 单套房产带 PID 链接（后端已自动解析；若该冷门门牌无独立 PID，自动打开带精确门牌搜索的直达结果）
       const propComPropertyUrl = r.propComExactUrl
         || (hasStreetNum
-          ? `https://www.google.com/search?q=${encodeURIComponent(`site:property.com.au "${streetOnlyPart}" "${r.suburb}" ${r.postcode}`)}`
+          ? `https://www.google.com/search?btnI=I&q=${encodeURIComponent(`site:property.com.au/vic/ "${streetOnlyPart}" "${r.suburb}" ${r.postcode}`)}`
           : propComSuburbUrl);
 
-      const domainPropUrl = hasStreetNum && abbrStreetSlug && r.postcode
-        ? `https://www.domain.com.au/property-profile/${domainFullSlug}`
-        : domainSuburbUrl;
+      const domainPropUrl = r.domainExactUrl
+        || (hasStreetNum && abbrStreetSlug && r.postcode
+          ? `https://www.domain.com.au/property-profile/${unitDomainSlug}`
+          : domainSuburbUrl);
 
       const avmSubAddr = document.getElementById('avm-subtitle-addr');
       if (avmSubAddr) {
-        avmSubAddr.textContent = `针对 ${r.address} · 提供三大估价官网直达链接`;
+        avmSubAddr.textContent = r.portalLookupPending
+          ? `正在为 ${r.address} 匹配精确单套门牌直达档案...`
+          : `已直连 ${r.address} 单套门牌档案 · 点击直接查看无需重搜`;
       }
 
       const avmBadge = document.getElementById('avm-confidence-badge');
-      avmBadge.className = 'px-2.5 py-1 rounded-xl text-xs font-bold bg-violet-50 text-violet-700 border border-violet-200 shrink-0';
-      avmBadge.textContent = '直达 3 大估价官网';
+      avmBadge.className = r.portalLookupPending
+        ? 'px-2.5 py-1 rounded-xl text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200 shrink-0'
+        : 'px-2.5 py-1 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0';
+      avmBadge.textContent = r.portalLookupPending ? '匹配精确门牌中...' : '✓ 直达该房源档案';
 
       document.getElementById('avm-valuation-container').innerHTML = `
         <div class="divide-y divide-slate-200/80 border border-slate-200 rounded-xl overflow-hidden bg-white">
@@ -2201,6 +2219,10 @@
         showToast('复制失败，请手动复制');
       }
       document.body.removeChild(textarea);
+    }
+
+    function copyAndOpenOfficialPortal(e, url, textToCopy, portalLabel) {
+      copyTextFallback(textToCopy, `已自动复制「${textToCopy}」，打开 ${portalLabel} 后直接粘贴即可！`);
     }
 
     function copyTerryWeChat() {
