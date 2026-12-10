@@ -1,10 +1,17 @@
-// api/lookup.js - 全维州深度尽调云端检索接口（CommonJS 兼容所有 Vercel Node 版本 · 全量 1–8 项真实联网检索）
+// api/lookup.js - 全维州深度尽调云端检索接口（自动适配现役 Gemini 联网模型 · 全量 1–8 项真实检索）
 const MEMORY_CACHE = new Map();
 const RATE_LIMIT_MAP = new Map();
 
 const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 同一地址缓存 30 天，节省每日免费额度
 const RATE_WINDOW_MS = 60 * 1000; // 1 分钟窗口
 const MAX_REQ_PER_MIN = 8; // 单 IP 每分钟最多查 8 次
+
+// 按优先级自动尝试现役支持 Google Search Grounding 的免费层级模型，避免单个模型退役导致 404
+const GEMINI_MODELS = [
+  'gemini-2.5-flash-lite',
+  'gemini-3-flash-preview',
+  'gemini-2.5-pro'
+];
 
 const ALLOWED_ORIGINS = [
   'https://terry-prop-tool-czy4.vercel.app',
@@ -76,7 +83,6 @@ module.exports = async function handler(req, res) {
   }
 
   try {
-    // 4. 调用 Gemini 2.5 Flash + Google Search Grounding 检索该房产及其区域的全部 1–8 项真实数据
     const prompt = `你现在是「Terry的房产检索工具」的数据引擎。请使用 Google 搜索检索维多利亚州（Victoria, Australia）具体房产地址 "${cleanAddress}" 及其所属 Suburb 在 realestate.com.au、property.com.au、Domain、VicPlan、Find My School、Crime Statistics Agency Victoria (CSA) 及 ABS 的真实公开数据。
 
 请严格输出纯 JSON 格式（严禁包含 \`\`\`json 等 Markdown 代码块标记，严禁输出任何多余解释文字）：
@@ -205,36 +211,55 @@ module.exports = async function handler(req, res) {
   "weeklyRent": 425
 }`;
 
-    const geminiResp = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_KEY}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          tools: [{ google_search: {} }],
-          generationConfig: {
-            temperature: 0.1
-          }
-        })
-      }
-    );
+    // 自动轮询现役可用模型，遇到 404（模型已退役）自动切换下一个
+    let geminiJson = null;
+    let lastErrorMsg = '';
+    let usedModel = '';
 
-    if (geminiResp.status === 429) {
-      return res.status(200).json(
-        buildQuotaFallback(
-          cleanAddress,
-          '今日免费 AI 实时检索通道已满（明日自动恢复）。您可点击下方链接直达官方原档，或直接添加过户师 Terry 微信（Terryatau）免费人工代查！'
-        )
+    for (const modelName of GEMINI_MODELS) {
+      const geminiResp = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${GEMINI_KEY}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            tools: [{ google_search: {} }],
+            generationConfig: {
+              temperature: 0.1
+            }
+          })
+        }
       );
-    }
 
-    if (!geminiResp.ok) {
+      if (geminiResp.status === 429) {
+        return res.status(200).json(
+          buildQuotaFallback(
+            cleanAddress,
+            '今日免费 AI 实时检索通道已满（明日自动恢复）。您可点击下方链接直达官方原档，或直接添加过户师 Terry 微信（Terryatau）免费人工代查！'
+          )
+        );
+      }
+
+      if (geminiResp.ok) {
+        geminiJson = await geminiResp.json();
+        usedModel = modelName;
+        break;
+      }
+
       const errBody = await geminiResp.text();
-      throw new Error(`Gemini HTTP ${geminiResp.status}: ${errBody.slice(0, 120)}`);
+      lastErrorMsg = `${modelName} HTTP ${geminiResp.status}: ${errBody.slice(0, 100)}`;
+      // 若为 404（模型下线）或 400（参数不兼容），继续尝试下一个备选模型
+      if (geminiResp.status === 404 || geminiResp.status === 400) {
+        continue;
+      }
+      throw new Error(lastErrorMsg);
     }
 
-    const geminiJson = await geminiResp.json();
+    if (!geminiJson) {
+      throw new Error(lastErrorMsg || '所有备选模型均暂不可用');
+    }
+
     let rawText = geminiJson?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
     rawText = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
     const jsonMatch = rawText.match(/\{[\s\S]*\}/);
@@ -242,6 +267,7 @@ module.exports = async function handler(req, res) {
 
     const parsedData = JSON.parse(jsonMatch[0]);
     parsedData.isLiveVerified = true;
+    parsedData.modelUsed = usedModel;
 
     // 严格校准第 08 项单套房产估价汇总字段，防止模型误填区域均价
     if (Array.isArray(parsedData.valuations)) {
