@@ -2609,16 +2609,34 @@
         </div>
       `;
 
-      // 卡片 08：市场估价（直接指向对应这套门牌房产的实际官方网页，适配澳洲标准街道缩写）
+      // 卡片 08：市场估价（三大平台全部直接指向对应这套门牌房产的精确 Property Profile URL）
       const streetOnlyPart = (r.address.split(',')[0] || r.address).trim();
       const abbrStreetPart = toAuStreetAbbr(streetOnlyPart);
-      const streetSlug = abbrStreetPart.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      const abbrStreetSlug = abbrStreetPart.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
       const domainFullSlug = `${streetOnlyPart}, ${r.suburb} VIC ${r.postcode}`.toLowerCase().replace(/,/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-      const reaPropUrl = `https://www.realestate.com.au/vic/${suburbSlug}/`;
-      const propComPropertyUrl = streetSlug
-        ? `https://www.property.com.au/vic/${suburbSlug}/${streetSlug}/`
-        : `https://www.property.com.au/vic/${suburbSlug}/`;
-      const domainPropUrl = streetSlug
+      const reaExactSlug = `${abbrStreetPart}-${r.suburb}-vic-${r.postcode}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      const hasStreetNum = /^\d/.test(streetOnlyPart);
+
+      // 1. realestate.com.au: https://www.realestate.com.au/property/{num}-{street-abbr}-{suburb}-vic-{postcode}/
+      const reaPropUrl = hasStreetNum && abbrStreetSlug
+        ? `https://www.realestate.com.au/property/${reaExactSlug}/`
+        : `https://www.realestate.com.au/vic/${suburbSlug}/`;
+
+      // 2. property.com.au: https://www.property.com.au/vic/{suburb}-{postcode}/{street-abbr-without-num}/{num}/
+      let propComPropertyUrl = `https://www.property.com.au/vic/${suburbSlug}/`;
+      if (hasStreetNum && abbrStreetSlug) {
+        const numMatch = abbrStreetPart.match(/^([0-9a-zA-Z\/\-]+)\s+(.+)$/);
+        if (numMatch) {
+          const propNumSlug = numMatch[1].toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+          const propRoadSlug = numMatch[2].toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+          propComPropertyUrl = `https://www.property.com.au/vic/${suburbSlug}/${propRoadSlug}/${propNumSlug}/`;
+        } else {
+          propComPropertyUrl = `https://www.property.com.au/vic/${suburbSlug}/${abbrStreetSlug}/`;
+        }
+      }
+
+      // 3. Domain: https://www.domain.com.au/property-profile/{num}-{street-full}-{suburb}-vic-{postcode}
+      const domainPropUrl = hasStreetNum && abbrStreetSlug
         ? `https://www.domain.com.au/property-profile/${domainFullSlug}`
         : `https://www.domain.com.au/suburb-profile/${r.suburb.toLowerCase().replace(/\s+/g, '-')}-vic-${r.postcode}`;
 
