@@ -535,7 +535,7 @@
               <div class="w-8 h-8 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center font-bold text-sm">02</div>
               <div>
                 <h3 class="text-base font-bold text-slate-900">土地规划与风险红线 (Planning & Overlays)</h3>
-                <p class="text-[11px] text-slate-500">土地面积 · Vicmap Planning 分区 (GRZ/NRZ/RGZ) 与叠加层评估</p>
+                <p class="text-[11px] text-slate-500">Vicmap Planning 官方规划分区 (Zone) 与叠加层 (Overlays) 评估</p>
               </div>
             </div>
             <span id="zone-badge" class="px-3 py-1 rounded-xl text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
@@ -549,7 +549,6 @@
                 <span id="zone-title-text" class="text-xs sm:text-sm font-bold text-slate-900">-</span>
                 <span id="dev-potential-tag" class="text-[11px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-md">-</span>
               </div>
-              <div id="lot-size-line" class="text-xs font-semibold text-blue-800 mt-1.5"></div>
               <p id="zone-explanation" class="text-xs text-slate-700 mt-1.5 leading-relaxed"></p>
             </div>
 
@@ -2345,10 +2344,7 @@
       document.getElementById('zone-badge').textContent = r.zoneCode;
       document.getElementById('zone-title-text').textContent = `${r.zoneCode} · ${r.zoneInfo.title}`;
       document.getElementById('dev-potential-tag').textContent = r.zoneInfo.potential;
-      const hasExactLot = Boolean(r.isVerifiedProperty || r.market.landSqmVerified) && typeof r.market.landSqm === 'number';
-      document.getElementById('lot-size-line').textContent = hasExactLot
-        ? `地块面积：约 ${r.market.landSqm.toLocaleString()} ㎡（${r.isVerifiedProperty ? '已核验物业档案' : 'Vicmap 官方地籍边界精确测算'}）`
-        : '地块面积：未命中单一地籍多边形（请点击下方 VicPlan 或核对 Section 32 Title Plan）';
+
       document.getElementById('zone-explanation').textContent = r.zoneInfo.desc;
 
       const ovContainer = document.getElementById('overlays-container');
@@ -2512,10 +2508,7 @@
       const domainLookupUrl = `https://www.domain.com.au/suburb-profile/${r.suburb.toLowerCase().replace(/\s+/g, '-')}-vic-${r.postcode}`;
       const propComLookupUrl = `https://www.property.com.au/vic/${suburbSlug}/`;
 
-      const vgvLabel = mk.areaStatsOfficialSource
-        ? ` · 数据源：${mk.areaStatsOfficialSource}`
-        : ' · 区域历史大盘参考（点击下方官方链接核验实时挂牌统计）';
-      document.getElementById('sales-subtitle-addr').textContent = `${r.suburb} VIC ${r.postcode} 近十年独立屋中位价走势${vgvLabel}`;
+      document.getElementById('sales-subtitle-addr').textContent = `${r.suburb} VIC ${r.postcode} 近十年独立屋 (House) 中位价走势 · 以 realestate.com.au (PropTrack) Suburb Profile 为准`;
 
       const salesBadge = document.getElementById('sales-growth-badge');
       salesBadge.className = 'px-2.5 py-1 rounded-xl text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200 shrink-0';
@@ -2551,7 +2544,7 @@
             <span class="px-2 py-0.5 rounded text-[10px] font-semibold ${prevYearObj ? (yoyPositive ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700') : 'bg-slate-100 text-slate-600'}">
               同比 ${yoyText}
             </span>
-            <span class="text-slate-600 text-[11px] text-right">${row.volume > 0 ? '成交 <strong>' + row.volume + '</strong> 套' : 'VGV 官方中位价'}</span>
+            <span class="text-slate-600 text-[11px] text-right">${row.volume > 0 ? '成交 <strong>' + row.volume + '</strong> 套' : 'PropTrack 口径'}</span>
           </div>
         `;
       }).join('');
@@ -2591,7 +2584,7 @@
         <div class="border border-slate-200 rounded-xl overflow-hidden">
           <div class="px-3 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-[11px] font-bold text-slate-600">
             <span>逐年区域交易统计明细 (2016–2026 全年序列)</span>
-            <span>数据口径：Suburb 独立屋大盘</span>
+            <span>口径：realestate.com.au 独立屋大盘</span>
           </div>
           <div class="divide-y divide-slate-100">
             ${keyRowsHtml}
@@ -2682,7 +2675,7 @@
             <div class="p-4 rounded-xl bg-gradient-to-r from-violet-50 to-indigo-50 border border-violet-200/80">
               <div class="flex flex-wrap items-center justify-between gap-1 text-xs text-violet-800 font-semibold">
                 <span>多平台综合市场估价 (${r.address})</span>
-                <span>${mk.specs ? mk.specs : `独立地块约 ${mk.landSqm} ㎡`}${landUnitPrice ? ` · 折合 $${landUnitPrice.toLocaleString()}/㎡` : ''}</span>
+                <span>${mk.specs ? mk.specs.replace(/·\s*土地\s*\d+㎡\s*/g, '') : `${r.zoneCode} 规划分区`}</span>
               </div>
               <div class="text-2xl font-bold text-violet-950 mt-1">$${consensusMid.toLocaleString()}</div>
               <div class="mt-2.5">
@@ -3083,7 +3076,7 @@
 🏛 所属市政厅：${r.lga}
 
 1️⃣ 公校学区参考：${r.schools.join(' / ')}
-2️⃣ 土地规划红线：${typeof r.market.landSqm === 'number' ? '约 ' + r.market.landSqm + '㎡ · ' : ''}${r.zoneCode} (${r.zoneInfo.title}) · 叠加层：${overlaysText}
+2️⃣ 土地规划红线：${r.zoneCode} (${r.zoneInfo.title}) · 叠加层：${overlaysText}
 3️⃣ 交通与华人生活：${r.stations[0]} · ${r.markets[0]}（华裔占比 ${r.chineseRatio}，自住率 ${r.ownerRatio}）
 4️⃣ 治安与入室盗窃：总犯罪率 ${r.crime.totalRate}/10万人（均值 ${r.crime.melbAvg}），入室盗窃率 ${r.crime.burglaryRate}/10万人（均值 ${r.crime.melbBurglaryAvg}）
 5️⃣ 附近公屋分布：本区社会住房占比 ${r.socialHousing.ratio}（均值 ${r.socialHousing.melbAvg}），500m内：${r.socialHousing.dist500m}

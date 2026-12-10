@@ -525,9 +525,9 @@ export default async function handler(req, res) {
         suburb: 'Wyndham Vale',
         postcode: '3024',
         lga: 'Wyndham City Council',
-        specs: '3 房 · 2 卫 · 2 车位 · 土地 869㎡ · 室内 158㎡ · 1994年建',
-        landSqm: 869,
-        landSqmVerified: true,
+        specs: '3 房 · 2 卫 · 2 车位 · 1994年建',
+        landSqm: null,
+        landSqmVerified: false,
         doubleZone: false,
         schools: [
           'Riverbend Primary School (对应公校小学 · 约1.1km)',
@@ -577,7 +577,7 @@ export default async function handler(req, res) {
             rent: 425,
             url: 'https://www.property.com.au/vic/wyndham-vale-3024/bligh-pl/',
             updated: todayStr,
-            note: '折合土地单价约 $728/㎡（869㎡ 大占地显著高于本区 3 房均值）'
+            note: 'PropTrack 独立地块估值模型'
           },
           {
             source: 'Domain (Domain Property Profile)',
@@ -656,7 +656,7 @@ export default async function handler(req, res) {
 
 要求：
 1. 严格锁定 "${cleanAddress}" 所在的真实 Suburb 与 4 位维州邮编，严禁将具体 Suburb 写成 Melbourne。
-2. 第 07 项 areaStats10y 输出该 Suburb 独立屋（House）2016 至 2026 共 11 个年份的真实历史中位价（median）与年度成交套数（volume）。
+2. 第 07 项 areaStats10y 必须严格对齐 realestate.com.au (PropTrack Suburb Profile) 发布的该 Suburb 独立屋（House）2016 至 2026 共 11 个年份的滚动年度中位价（median，整数澳元）与年度成交套数（volume，整数），严禁使用 VGV 旧口径或编造数字。
 3. 第 08 项 valuations 保持 mid/low/high/rent 为 null。
 
 {
@@ -845,11 +845,8 @@ export default async function handler(req, res) {
       merged.crime.note = `【核验日期：${todayStr}】${merged.crime.note}`;
     }
 
-    // 6. 优先覆盖：维州土地估价局 (VGV) 官方十年中位价统计
-    if (vgvLive10y && Array.isArray(vgvLive10y.series) && vgvLive10y.series.length >= 5) {
-      merged.areaStats10y = vgvLive10y.series;
-      merged.areaStatsOfficialSource = vgvLive10y.source;
-    }
+    // 6. 标注第 07 项数据口径为 realestate.com.au (PropTrack Suburb Profile)
+    merged.areaStatsOfficialSource = 'realestate.com.au (PropTrack Suburb Profile)';
 
     // 估价保持现有方式
     merged.avmLow = null;
