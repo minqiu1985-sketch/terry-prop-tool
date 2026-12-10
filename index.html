@@ -1880,12 +1880,16 @@
         badge.textContent = 'AI 联网检索中';
       }
 
+      const fetchCtrl = new AbortController();
+      const fetchTimer = setTimeout(() => fetchCtrl.abort(), 12000);
       try {
         const resp = await fetch('/api/lookup', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          signal: fetchCtrl.signal,
           body: JSON.stringify({ address: formattedAddr })
         });
+        clearTimeout(fetchTimer);
         if (!resp.ok) {
           throw new Error(`HTTP ${resp.status}`);
         }
@@ -2668,11 +2672,46 @@
             </div>
           `;
         } else {
-          avmBadge.className = 'px-2.5 py-1 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200 shrink-0';
-          avmBadge.textContent = '已检索 3 个平台 · 暂无公开门牌估价';
+          avmBadge.className = 'px-2.5 py-1 rounded-xl text-xs font-bold bg-violet-50 text-violet-700 border border-violet-200 shrink-0';
+          avmBadge.textContent = '直达 3 大估价官网核验';
           document.getElementById('avm-valuation-container').innerHTML = `
-            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-600">
-              已同步检索 realestate.com.au、property.com.au 与 Domain，当前均未公开该门牌的独立市场估价。
+            <div class="divide-y divide-slate-200/80 border border-slate-200 rounded-xl overflow-hidden bg-white">
+              <div class="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <div class="flex items-center gap-1.5">
+                    <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-800">平台 1</span>
+                    <span class="text-xs sm:text-sm font-bold text-slate-900">realestate.com.au (realEstimate™ / PropTrack)</span>
+                  </div>
+                  <div class="text-[11px] text-slate-500 mt-0.5">直达查看 ${r.address} 的独立估价区间与周租评估</div>
+                </div>
+                <a href="${reaPropUrl}" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs shrink-0 text-center transition">
+                  前往官网查看 ↗
+                </a>
+              </div>
+              <div class="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <div class="flex items-center gap-1.5">
+                    <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-100 text-blue-800">平台 2</span>
+                    <span class="text-xs sm:text-sm font-bold text-slate-900">property.com.au (PropTrack 独立地块模型)</span>
+                  </div>
+                  <div class="text-[11px] text-slate-500 mt-0.5">直达查看 ${r.address} 的地块档案与独立市场估值</div>
+                </div>
+                <a href="${propComPropertyUrl}" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-bold text-xs shrink-0 text-center transition">
+                  前往官网查看 ↗
+                </a>
+              </div>
+              <div class="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <div class="flex items-center gap-1.5">
+                    <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">平台 3</span>
+                    <span class="text-xs sm:text-sm font-bold text-slate-900">Domain (Domain Property Profile)</span>
+                  </div>
+                  <div class="text-[11px] text-slate-500 mt-0.5">直达查看 ${r.address} 的 Domain 独立市场估价区间</div>
+                </div>
+                <a href="${domainPropUrl}" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold text-xs shrink-0 text-center transition">
+                  前往官网查看 ↗
+                </a>
+              </div>
             </div>
           `;
         }
