@@ -1,11 +1,12 @@
-// api/lookup.js - 全维州深度尽调云端检索接口（现役模型自动轮询版）
+// api/lookup.js - 全维州深度尽调云端检索接口（ES Module export default 版 · 自动适配现役 Gemini 联网模型）
 const MEMORY_CACHE = new Map();
 const RATE_LIMIT_MAP = new Map();
 
-const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-const RATE_WINDOW_MS = 60 * 1000;
-const MAX_REQ_PER_MIN = 8;
+const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 同一地址缓存 30 天，节省每日免费额度
+const RATE_WINDOW_MS = 60 * 1000; // 1 分钟窗口
+const MAX_REQ_PER_MIN = 8; // 单 IP 每分钟最多查 8 次
 
+// 按优先级自动尝试现役支持 Google Search Grounding 的免费层级模型
 const GEMINI_MODELS = [
   'gemini-2.5-flash-lite',
   'gemini-3-flash-preview',
@@ -19,57 +20,70 @@ const ALLOWED_ORIGINS = [
 ];
 
 export default async function handler(req, res) {
-  const origin = req.headers.origin;
-  if (ALLOWED_ORIGINS.includes(origin) || (origin && origin.endsWith('.vercel.app'))) {
-    res.setHeader('Access-Control-Allow-Origin', origin);
-  } else {
-    res.setHeader('Access-Control-Allow-Origin', 'https://terry-prop-tool-czy4.vercel.app');
-  }
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-
-  if (req.method === 'OPTIONS') return res.status(200).end();
-  if (req.method !== 'POST') return res.status(405).json({ error: 'Method Not Allowed' });
-
-  const { address } = req.body || {};
-  if (!address || typeof address !== 'string') {
-    return res.status(400).json({ error: '请输入有效的维州房屋地址' });
-  }
-  const cleanAddress = address.replace(/[\r\n\t`]/g, ' ').replace(/\s+/g, ' ').trim();
-  if (cleanAddress.length < 4 || cleanAddress.length > 100) {
-    return res.status(400).json({ error: '地址长度需在 4 至 100 个字符之间' });
-  }
-
-  const cacheKey = cleanAddress.toLowerCase();
-  const cached = MEMORY_CACHE.get(cacheKey);
-  if (cached && Date.now() - cached.ts < CACHE_TTL_MS) {
-    return res.status(200).json({ ...cached.data, cached: true });
-  }
-
-  const clientIp = (req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown').split(',')[0].trim();
-  const now = Date.now();
-  const rateInfo = RATE_LIMIT_MAP.get(clientIp) || { count: 0, resetAt: now + RATE_WINDOW_MS };
-  if (now > rateInfo.resetAt) {
-    rateInfo.count = 0;
-    rateInfo.resetAt = now + RATE_WINDOW_MS;
-  }
-  rateInfo.count += 1;
-  RATE_LIMIT_MAP.set(clientIp, rateInfo);
-
-  if (rateInfo.count > MAX_REQ_PER_MIN) {
-    return res.status(200).json(
-      buildQuotaFallback(cleanAddress, '查询过于频繁，请 1 分钟后再试；或直接添加过户师 Terry 微信（Terryatau）人工免费代查。')
-    );
-  }
-
-  const GEMINI_KEY = process.env.GEMINI_API_KEY;
-  if (!GEMINI_KEY) {
-    return res.status(200).json(
-      buildQuotaFallback(cleanAddress, 'Vercel 环境变量 GEMINI_API_KEY 未配置或未重新部署（Redeploy），当前为基准参考模式。')
-    );
-  }
-
   try {
+    const origin = req.headers.origin;
+    if (ALLOWED_ORIGINS.includes(origin) || (origin && origin.endsWith('.vercel.app'))) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+    } else {
+      res.setHeader('Access-Control-Allow-Origin', 'https://terry-prop-tool-czy4.vercel.app');
+    }
+    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+
+    if (req.method === 'OPTIONS') return res.status(200).end();
+    if (req.method !== 'POST') return res.status(405).json({ error: 'Method Not Allowed' });
+
+    const bodyObj = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+    const { address } = bodyObj;
+
+    // 1. 输入校验与防 Prompt Injection 长度限制
+    if (!address || typeof address !== 'string') {
+      return res.status(400).json({ error: '请输入有效的维州房屋地址' });
+    }
+    const cleanAddress = address.replace(/[\r\n\t`]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (cleanAddress.length < 4 || cleanAddress.length > 100) {
+      return res.status(400).json({ error: '地址长度需在 4 至 100 个字符之间' });
+    }
+
+    const cacheKey = cleanAddress.toLowerCase();
+
+    // 2. 优先命中 30 天云端缓存（0 消耗秒出结果）
+    const cached = MEMORY_CACHE.get(cacheKey);
+    if (cached && Date.now() - cached.ts < CACHE_TTL_MS) {
+      return res.status(200).json({ ...cached.data, cached: true });
+    }
+
+    // 3. 基础防刷频控
+    const clientIp = (req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown').split(',')[0].trim();
+    const now = Date.now();
+    const rateInfo = RATE_LIMIT_MAP.get(clientIp) || { count: 0, resetAt: now + RATE_WINDOW_MS };
+    if (now > rateInfo.resetAt) {
+      rateInfo.count = 0;
+      rateInfo.resetAt = now + RATE_WINDOW_MS;
+    }
+    rateInfo.count += 1;
+    RATE_LIMIT_MAP.set(clientIp, rateInfo);
+
+    if (rateInfo.count > MAX_REQ_PER_MIN) {
+      return res.status(200).json(
+        buildQuotaFallback(
+          cleanAddress,
+          '查询过于频繁，请 1 分钟后再试；或直接添加过户师 Terry 微信（Terryatau）人工免费代查。'
+        )
+      );
+    }
+
+    const GEMINI_KEY = process.env.GEMINI_API_KEY;
+    if (!GEMINI_KEY) {
+      return res.status(200).json(
+        buildQuotaFallback(
+          cleanAddress,
+          'Vercel 环境变量 GEMINI_API_KEY 未配置或未重新部署（Redeploy），当前为基准参考模式。'
+        )
+      );
+    }
+
+    // 4. 调用现役 Gemini 模型 + Google Search Grounding 检索该房产及其区域的全部 1–8 项真实数据
     const prompt = `你现在是「Terry的房产检索工具」的数据引擎。请使用 Google 搜索检索维多利亚州（Victoria, Australia）具体房产地址 "${cleanAddress}" 及其所属 Suburb 在 realestate.com.au、property.com.au、Domain、VicPlan、Find My School、Crime Statistics Agency Victoria (CSA) 及 ABS 的真实公开数据。
 
 请严格输出纯 JSON 格式（严禁包含 \`\`\`json 等 Markdown 代码块标记，严禁输出任何多余解释文字）：
@@ -234,7 +248,7 @@ export default async function handler(req, res) {
       }
 
       const errBody = await geminiResp.text();
-      lastErrorMsg = `${modelName} HTTP ${geminiResp.status}: ${errBody.slice(0, 100)}`;
+      lastErrorMsg = `${modelName} HTTP ${geminiResp.status}: ${errBody.slice(0, 120)}`;
       if (geminiResp.status === 404 || geminiResp.status === 400) {
         continue;
       }
@@ -254,6 +268,7 @@ export default async function handler(req, res) {
     parsedData.isLiveVerified = true;
     parsedData.modelUsed = usedModel;
 
+    // 严格校准第 08 项单套房产估价汇总字段，防止模型误填区域均价
     if (Array.isArray(parsedData.valuations)) {
       const validVals = parsedData.valuations.filter(v => v && typeof v.mid === 'number' && v.mid > 0);
       if (validVals.length > 0) {
@@ -272,17 +287,19 @@ export default async function handler(req, res) {
     }
 
     MEMORY_CACHE.set(cacheKey, { ts: Date.now(), data: parsedData });
+
     return res.status(200).json({ ...parsedData, cached: false });
   } catch (err) {
     console.error('Lookup fallback triggered:', err);
+    const addrText = (req.body && typeof req.body.address === 'string') ? req.body.address.trim() : 'Victoria Property';
     return res.status(200).json(
       buildQuotaFallback(
-        cleanAddress,
-        `实时联网检索暂时繁忙（${err.message || '网络波动'}），已为您切换至基准参考模式。`
+        addrText,
+        `实时联网检索暂时繁忙（${err?.message || '网络波动'}），已为您切换至基准参考模式。`
       )
     );
   }
-};
+}
 
 function buildQuotaFallback(rawAddress, reasonNote) {
   const formatted = /vic/i.test(rawAddress) ? rawAddress : `${rawAddress}, VIC`;
@@ -346,4 +363,13 @@ function buildQuotaFallback(rawAddress, reasonNote) {
     },
     areaStats10y: [],
     valuations: [
-      { source: 'realestate.com.au (realEstimate™ / PropTrack)', mid: null, low: null, high: null, rent: null, updated: '官方原档', note:
+      { source: 'realestate.com.au (realEstimate™ / PropTrack)', mid: null, low: null, high: null, rent: null, updated: '官方原档', note: '该平台暂未公开此门牌具体估价' },
+      { source: 'property.com.au (PropTrack 独立地块模型)', mid: null, low: null, high: null, rent: null, updated: '官方原档', note: '该平台暂未公开此门牌具体估价' },
+      { source: 'Domain (Domain Property Profile)', mid: null, low: null, high: null, rent: null, updated: '官方原档', note: '该平台暂未公开此门牌具体估价' }
+    ],
+    avmLow: null,
+    avmMid: null,
+    avmHigh: null,
+    weeklyRent: 460
+  };
+}
