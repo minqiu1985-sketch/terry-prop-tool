@@ -1,23 +1,24 @@
-// api/lookup.js - 与 index.html (v2) 完全对齐（第 07 项：区域 10 年交易统计 2016–2026 · 第 08 项：本套门牌房产独立估价对比）
+// api/lookup.js - 全维州深度尽调云端检索接口（CommonJS 兼容所有 Vercel Node 版本 · 全量 1–8 项真实联网检索）
 const MEMORY_CACHE = new Map();
 const RATE_LIMIT_MAP = new Map();
 
 const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 同一地址缓存 30 天，节省每日免费额度
 const RATE_WINDOW_MS = 60 * 1000; // 1 分钟窗口
-const MAX_REQ_PER_MIN = 5; // 单 IP 每分钟最多查 5 次
+const MAX_REQ_PER_MIN = 8; // 单 IP 每分钟最多查 8 次
 
 const ALLOWED_ORIGINS = [
+  'https://terry-prop-tool-czy4.vercel.app',
   'https://terry-prop-tool-xccw.vercel.app',
   'http://localhost:3000',
   'http://127.0.0.1:5500'
 ];
 
-export default async function handler(req, res) {
+module.exports = async function handler(req, res) {
   const origin = req.headers.origin;
   if (ALLOWED_ORIGINS.includes(origin) || (origin && origin.endsWith('.vercel.app'))) {
     res.setHeader('Access-Control-Allow-Origin', origin);
   } else {
-    res.setHeader('Access-Control-Allow-Origin', 'https://terry-prop-tool-xccw.vercel.app');
+    res.setHeader('Access-Control-Allow-Origin', 'https://terry-prop-tool-czy4.vercel.app');
   }
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
@@ -69,40 +70,46 @@ export default async function handler(req, res) {
     return res.status(200).json(
       buildQuotaFallback(
         cleanAddress,
-        '云端搜索密钥未配置，当前为基准参考模式。如需核查真实过户档案，请添加 Terry 微信（Terryatau）。'
+        'Vercel 环境变量 GEMINI_API_KEY 未配置或未重新部署（Redeploy），当前为基准参考模式。'
       )
     );
   }
 
   try {
-    // 4. 调用 Gemini 2.5 Flash + Google Search Grounding 检索真实数据
-    const prompt = `你现在是「Terry的房产检索工具」的数据引擎。请使用 Google 搜索检索维多利亚州（Victoria, Australia）房产地址 "${cleanAddress}" 及其所属 Suburb 在 realestate.com.au、property.com.au、Domain、VicPlan 及 Find My School 的真实公开数据。
+    // 4. 调用 Gemini 2.5 Flash + Google Search Grounding 检索该房产及其区域的全部 1–8 项真实数据
+    const prompt = `你现在是「Terry的房产检索工具」的数据引擎。请使用 Google 搜索检索维多利亚州（Victoria, Australia）具体房产地址 "${cleanAddress}" 及其所属 Suburb 在 realestate.com.au、property.com.au、Domain、VicPlan、Find My School、Crime Statistics Agency Victoria (CSA) 及 ABS 的真实公开数据。
 
 请严格输出纯 JSON 格式（严禁包含 \`\`\`json 等 Markdown 代码块标记，严禁输出任何多余解释文字）：
 
 【核心准确性要求】
-1. 必须严格保留真实门牌号、真实 Suburb 名称与 4 位维州邮编（严禁将 Wyndham Vale、Glen Waverley 等具体 Suburb 错误写成 Melbourne）。
-2. 第 07 项「areaStats10y」为【该区域过去 10 年交易统计 (2016–2026)】：请检索该门牌所属 Suburb 的独立屋（House）在 2016 至 2026 年间的年度中位价走势（median）与年度成交套数（volume），输出 2016 到 2026 共 11 个年份的数据点。
-3. 第 08 项「valuations」与「avmLow / avmMid / avmHigh / weeklyRent」必须严格针对当前查询的【这一套具体门牌房产 "${cleanAddress}"】的独立估价（Property-specific AVM），严禁拿所属 Suburb 区域中位价冒充单套房产估价！
-   - 请分别检索 "${cleanAddress}" 在 realestate.com.au (realEstimate™ / PropTrack)、property.com.au (PropTrack 独立地块模型)、Domain (Domain Property Profile) 三大平台针对该门牌的独立估价中位值（mid）、低值（low）、高值（high）及预估周租（rent）。
+1. 必须严格保留真实门牌号、真实 Suburb 名称与 4 位维州邮编（严禁将具体 Suburb 错误写成 Melbourne）。
+2. 第 01–06 项必须针对 "${cleanAddress}" 所在具体位置检索：
+   - schools：该门牌对应的维州公立小学与公立中学学区（Find My School）。
+   - zoneCode 与 overlays：该地块的维州规划分区（如 GRZ1、NRZ1、RGZ1、UGZ 等）及叠加层代码数组（如 ["HO"]、["LSIO"]、["DDO8"] 或 []）。
+   - stations 与 markets：距离该具体门牌最近的火车站/电车站与购物中心/华人超市及实际距离。
+   - crime：该 Suburb / LGA 在维州犯罪统计局（CSA）的真实总体犯罪率、入室盗窃率（每10万人）及趋势。
+   - socialHousing：该 Suburb 的社会住房/公屋占比（对比大墨尔本均值 2.9%）及周边 500m/1km 邻近情况。
+   - devProjects：该地块周边近期公开的市政规划许可（Planning Permit）或基建开发项目。
+3. 第 07 项「areaStats10y」为【该区域过去 10 年交易统计 (2016–2026)】：请检索该门牌所属 Suburb 的独立屋（House）在 2016 至 2026 年间的年度中位价走势（median）与年度成交套数（volume），输出 2016 到 2026 共 11 个年份的数据点。
+4. 第 08 项「valuations」与「avmLow / avmMid / avmHigh / weeklyRent」必须严格针对当前查询的【这一套具体门牌房产 "${cleanAddress}"】的独立估价（Property-specific AVM），严禁拿所属 Suburb 区域中位价冒充单套房产估价！
+   - 请分别检索 "${cleanAddress}" 在 realestate.com.au (realEstimate™ / PropTrack)、property.com.au (PropTrack 独立地块模型)、Domain (Domain Property Profile) 三大平台针对该门牌的独立估价中位值（mid）、低值（low）、高值（high）、预估周租（rent）以及该门牌在对应网站的真实网页链接（url）。
    - 若某平台未公开该具体门牌的估价，mid 必须填 null，并在 note 中标注“该平台暂未公开此门牌具体估价”，严禁编造或用区域均价替代。
-   - 若三家平台中有至少一家返回了有效数字 mid，请将有效平台的 mid 平均值写入顶层 avmMid（有效 low 最小值写入 avmLow，有效 high 最大值写入 avmHigh）；若三家平台均未公开该门牌估价（全部为 null），请将顶层 avmLow / avmMid / avmHigh 设为 null。
 
 【必须严格遵守的 JSON 输出结构】
 {
   "isLiveVerified": true,
   "fullAddress": "标准完整地址，如 8 Bligh Place, Wyndham Vale VIC 3024",
-  "suburb": "真实Suburb名，如 Wyndham Vale",
-  "postcode": "4位邮编，如 3024",
+  "suburb": "真实Suburb名",
+  "postcode": "4位邮编",
   "lga": "所属市政厅，如 Wyndham City Council",
   "specs": "户型与占地面积（如 3 房 · 2 卫 · 2 车位 · 土地 869㎡ · 1994年建；未搜到填 维州住宅物业）",
-  "landSqm": 869,
+  "landSqm": 560,
   "doubleZone": false,
   "schools": [
     "对应公立小学名称 (对应公校小学 · 约X.Xkm)",
     "对应公立中学名称 (对应公校中学 · 约X.Xkm)"
   ],
-  "zoneCode": "规划分区代码，如 GRZ1",
+  "zoneCode": "GRZ1",
   "overlays": [],
   "stations": [
     "最近火车站名称及距离"
@@ -167,7 +174,8 @@ export default async function handler(req, res) {
       "low": 580000,
       "high": 660000,
       "rent": 425,
-      "updated": "2026年11月",
+      "url": "https://www.realestate.com.au/property/...",
+      "updated": "2026年12月",
       "note": "波动区间与置信度说明"
     },
     {
@@ -176,7 +184,8 @@ export default async function handler(req, res) {
       "low": 590000,
       "high": 680000,
       "rent": 425,
-      "updated": "2026年11月",
+      "url": "https://www.property.com.au/vic/...",
+      "updated": "2026年12月",
       "note": "折合地价（$/㎡）与地块评估"
     },
     {
@@ -185,7 +194,8 @@ export default async function handler(req, res) {
       "low": null,
       "high": null,
       "rent": null,
-      "updated": "2026年11月",
+      "url": "https://www.domain.com.au/property-profile/...",
+      "updated": "2026年12月",
       "note": "该平台暂未公开此门牌具体估价"
     }
   ],
@@ -220,7 +230,8 @@ export default async function handler(req, res) {
     }
 
     if (!geminiResp.ok) {
-      throw new Error(`Gemini HTTP ${geminiResp.status}`);
+      const errBody = await geminiResp.text();
+      throw new Error(`Gemini HTTP ${geminiResp.status}: ${errBody.slice(0, 120)}`);
     }
 
     const geminiJson = await geminiResp.json();
@@ -258,11 +269,11 @@ export default async function handler(req, res) {
     return res.status(200).json(
       buildQuotaFallback(
         cleanAddress,
-        '实时联网检索暂时繁忙，已为您切换至基准核验模式。您可点击下方直达官方原档，或添加过户师 Terry 微信（Terryatau）协助核查。'
+        `实时联网检索暂时繁忙（${err.message || '网络波动'}），已为您切换至基准参考模式。`
       )
     );
   }
-}
+};
 
 function buildQuotaFallback(rawAddress, reasonNote) {
   const formatted = /vic/i.test(rawAddress) ? rawAddress : `${rawAddress}, VIC`;
@@ -276,7 +287,7 @@ function buildQuotaFallback(rawAddress, reasonNote) {
     suburb: suburbGuess,
     postcode: (rawAddress.match(/\b3\d{3}\b/)?.[0]) || '',
     lga: 'Victoria Local Government Area',
-    specs: '维州住宅物业（点击下方链接直达官方原档或联系 Terry 核查）',
+    specs: '维州住宅物业',
     landSqm: 560,
     doubleZone: false,
     schools: [

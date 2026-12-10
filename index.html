@@ -274,6 +274,15 @@
   <!-- 主内容区（查询后展开，左右双栏布局：左侧 5 列固定地图 / 右侧 7 列卡片流） -->
   <main id="report-main-content" class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
 
+    <!-- AI 实时联网检索状态横幅 -->
+    <div id="live-ai-status-banner" class="hidden rounded-2xl border px-4 py-3 text-xs sm:text-sm flex items-center justify-between gap-3 shadow-sm transition">
+      <div class="flex items-center gap-2.5">
+        <span id="live-ai-spinner" class="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin shrink-0"></span>
+        <span id="live-ai-status-text" class="font-semibold text-blue-900">🤖 正在通过 Google Search 实时检索该房屋的学区、规划、治安、10年数据与市场估价...</span>
+      </div>
+      <span id="live-ai-badge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-100 text-blue-800 shrink-0">实时检索中</span>
+    </div>
+
     <!-- 顶部红绿灯体检总览卡片 -->
     <div id="summary-card" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
       <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-slate-100">
@@ -1829,30 +1838,117 @@
       tryEnrichFromBackendApi(formattedAddr);
     }
 
+    function parseLiveOverlays(rawOverlays) {
+      if (!Array.isArray(rawOverlays)) return [];
+      return rawOverlays.map(item => {
+        const code = typeof item === 'string' ? item.trim().toUpperCase() : (item?.code || '').toUpperCase();
+        if (!code) return null;
+        const ovPrefix = code.replace(/[^A-Z]/g, '');
+        const oDict = OVERLAY_DICT[ovPrefix] || {
+          title: item?.title || `${code} 规划叠加层`,
+          advice: item?.advice || '该地块受特定市政规划叠加层管控，建议签约前核查 Section 32 规划证书。',
+          risk_level: item?.risk_level || 'yellow'
+        };
+        return { code, ...oDict };
+      }).filter(Boolean);
+    }
+
     async function tryEnrichFromBackendApi(formattedAddr) {
-      if (window.location.protocol === 'file:') return;
+      const banner = document.getElementById('live-ai-status-banner');
+      const spinner = document.getElementById('live-ai-spinner');
+      const statusText = document.getElementById('live-ai-status-text');
+      const badge = document.getElementById('live-ai-badge');
+
+      if (window.location.protocol === 'file:') {
+        if (banner) {
+          banner.className = 'rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs flex items-center justify-between gap-3';
+          if (spinner) spinner.classList.add('hidden');
+          statusText.className = 'font-medium text-amber-900';
+          statusText.textContent = '⚠️ 当前为本地离线文件预览，未连接云端 AI 实时检索；部署至 Vercel 后将自动联网查询全维州任意地址。';
+          badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 shrink-0';
+          badge.textContent = '本地预览模式';
+        }
+        return;
+      }
+
+      if (banner) {
+        banner.className = 'rounded-2xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs sm:text-sm flex items-center justify-between gap-3 shadow-sm';
+        if (spinner) spinner.classList.remove('hidden');
+        statusText.className = 'font-semibold text-blue-900';
+        statusText.textContent = `🤖 AI 正在通过 Google Search 实时检索「${formattedAddr}」的学区、规划、治安、10年数据与市场估价...`;
+        badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-100 text-blue-800 shrink-0';
+        badge.textContent = 'AI 联网检索中';
+      }
+
       try {
         const resp = await fetch('/api/lookup', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ address: formattedAddr })
         });
-        if (!resp.ok) return;
+        if (!resp.ok) {
+          throw new Error(`HTTP ${resp.status}`);
+        }
         const liveData = await resp.json();
-        if (!liveData || !liveData.isLiveVerified || !currentAnalysis) return;
-        if (currentAnalysis.address.toLowerCase() !== formattedAddr.toLowerCase()) return;
+        if (!currentAnalysis || currentAnalysis.address.toLowerCase() !== formattedAddr.toLowerCase()) return;
 
+        if (!liveData || !liveData.isLiveVerified) {
+          if (banner) {
+            banner.className = 'rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs flex items-center justify-between gap-3';
+            if (spinner) spinner.classList.add('hidden');
+            statusText.className = 'font-medium text-amber-900';
+            statusText.textContent = `⚠️ ${liveData?.fallbackReason || 'AI 实时检索暂未返回数据，当前展示区域基准参考。'}`;
+            badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 shrink-0';
+            badge.textContent = '基准参考模式';
+          }
+          return;
+        }
+
+        // 全量覆盖更新第 01–08 项真实联网检索数据
         currentAnalysis.isLiveVerified = true;
         currentAnalysis.isVerifiedProperty = true;
+        if (liveData.fullAddress) currentAnalysis.address = liveData.fullAddress;
+        if (liveData.suburb) currentAnalysis.suburb = liveData.suburb;
+        if (liveData.postcode) currentAnalysis.postcode = liveData.postcode;
         if (liveData.lga) currentAnalysis.lga = liveData.lga;
+        if (typeof liveData.doubleZone === 'boolean') currentAnalysis.doubleZone = liveData.doubleZone;
+
         if (liveData.zoneCode) {
           currentAnalysis.zoneCode = liveData.zoneCode;
           const zPrefix = liveData.zoneCode.replace(/[^A-Z]/g, '') || 'GRZ';
           currentAnalysis.zoneInfo = ZONE_DICT[zPrefix] || currentAnalysis.zoneInfo;
+          currentAnalysis.overallRisk = currentAnalysis.zoneInfo.level;
+        }
+        if (Array.isArray(liveData.overlays)) {
+          currentAnalysis.overlays = parseLiveOverlays(liveData.overlays);
+          currentAnalysis.overlays.forEach(ov => {
+            if (ov.risk_level === 'red') currentAnalysis.overallRisk = 'red';
+            else if (ov.risk_level === 'yellow' && currentAnalysis.overallRisk === 'green') currentAnalysis.overallRisk = 'yellow';
+          });
         }
         if (Array.isArray(liveData.schools) && liveData.schools.length > 0) {
           currentAnalysis.schools = liveData.schools;
         }
+        if (Array.isArray(liveData.stations) && liveData.stations.length > 0) {
+          currentAnalysis.stations = liveData.stations;
+        }
+        if (Array.isArray(liveData.markets) && liveData.markets.length > 0) {
+          currentAnalysis.markets = liveData.markets;
+        }
+        if (liveData.chineseRatio && liveData.chineseRatio !== '-') currentAnalysis.chineseRatio = liveData.chineseRatio;
+        if (liveData.ownerRatio && liveData.ownerRatio !== '-') currentAnalysis.ownerRatio = liveData.ownerRatio;
+        if (liveData.medianIncome && liveData.medianIncome !== '-') currentAnalysis.medianIncome = liveData.medianIncome;
+
+        if (liveData.crime && typeof liveData.crime === 'object') {
+          currentAnalysis.crime = { ...currentAnalysis.crime, ...liveData.crime };
+        }
+        if (liveData.socialHousing && typeof liveData.socialHousing === 'object') {
+          currentAnalysis.socialHousing = { ...currentAnalysis.socialHousing, ...liveData.socialHousing };
+        }
+        if (liveData.devProjects && typeof liveData.devProjects === 'object') {
+          currentAnalysis.devProjects = { ...currentAnalysis.devProjects, ...liveData.devProjects };
+        }
+
         if (Array.isArray(liveData.areaStats10y) && liveData.areaStats10y.length > 0) {
           currentAnalysis.market.areaStats10y = liveData.areaStats10y;
         }
@@ -1860,16 +1956,36 @@
           ...currentAnalysis.market,
           specs: liveData.specs || currentAnalysis.market.specs,
           landSqm: liveData.landSqm || currentAnalysis.market.landSqm,
-          avmLow: liveData.avmLow || currentAnalysis.market.avmLow,
-          avmMid: liveData.avmMid || currentAnalysis.market.avmMid,
-          avmHigh: liveData.avmHigh || currentAnalysis.market.avmHigh,
+          avmLow: liveData.avmLow !== undefined ? liveData.avmLow : currentAnalysis.market.avmLow,
+          avmMid: liveData.avmMid !== undefined ? liveData.avmMid : currentAnalysis.market.avmMid,
+          avmHigh: liveData.avmHigh !== undefined ? liveData.avmHigh : currentAnalysis.market.avmHigh,
           weeklyRent: liveData.weeklyRent || currentAnalysis.market.weeklyRent,
           valuations: Array.isArray(liveData.valuations) ? liveData.valuations : currentAnalysis.market.valuations,
           isVerifiedRecord: true
         };
+
         renderReportUI(currentAnalysis);
-      } catch (e) {
-        // 本地静态预览时静默跳过
+        renderRadarSVG(currentAnalysis);
+
+        if (banner) {
+          banner.className = 'rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs sm:text-sm flex items-center justify-between gap-3';
+          if (spinner) spinner.classList.add('hidden');
+          statusText.className = 'font-semibold text-emerald-900';
+          statusText.textContent = liveData.cached
+            ? `✓ 已命中云端 30 天核验档案（AI 实时检索数据 · ${currentAnalysis.address}）`
+            : `✓ AI 已完成全网实时检索并更新全部尽调维度（${currentAnalysis.address}）`;
+          badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-600 text-white shrink-0';
+          badge.textContent = 'AI 实时已核验';
+        }
+      } catch (err) {
+        if (banner) {
+          banner.className = 'rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs flex items-center justify-between gap-3';
+          if (spinner) spinner.classList.add('hidden');
+          statusText.className = 'font-medium text-rose-900';
+          statusText.textContent = `⚠️ 云端检索请求失败（${err.message}），当前显示本地基准参考数据。请确认 Vercel 已正确配置 api/lookup.js 与 GEMINI_API_KEY。`;
+          badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800 shrink-0';
+          badge.textContent = '接口未连通';
+        }
       }
     }
 
@@ -2125,12 +2241,15 @@
         : `${r.suburb} (${r.postcode}) · 规划分区 ${r.zoneCode} · 华人占比 ${r.chineseRatio} · 自住率 ${r.ownerRatio}`;
 
       const accTag = document.getElementById('data-accuracy-tag');
-      if (r.isVerifiedProperty) {
+      if (r.isLiveVerified) {
         accTag.className = 'px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200';
-        accTag.textContent = '✓ 已核验区域10年大盘与三家机构估价档案';
+        accTag.textContent = '✓ 已由 AI 实时联网检索核验';
+      } else if (r.isVerifiedProperty) {
+        accTag.className = 'px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200';
+        accTag.textContent = '✓ 已核验本地档案（正在同步云端）';
       } else {
-        accTag.className = 'px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200';
-        accTag.textContent = `✓ 已精准保留 Suburb (${r.suburb} ${r.postcode})`;
+        accTag.className = 'px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200';
+        accTag.textContent = `⏳ 区域基准参考 (${r.suburb} ${r.postcode}) · 等待 AI 联网更新`;
       }
 
       const badgeBox = document.getElementById('overall-badge-box');
