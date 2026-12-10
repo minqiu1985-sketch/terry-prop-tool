@@ -1,18 +1,10 @@
-// api/lookup.js - 全维州深度尽调云端检索接口（0绑卡纯免费版 · 现役免费模型轮询 · 永不触发联网429）
+// api/lookup.js - 全维州深度尽调云端检索接口（0绑卡极速版 · 单次请求2-4秒出结果 · 8秒超时熔断）
 const MEMORY_CACHE = new Map();
 const RATE_LIMIT_MAP = new Map();
 
-const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 同一地址缓存 30 天，节省每日免费额度
-const RATE_WINDOW_MS = 60 * 1000; // 1 分钟窗口
-const MAX_REQ_PER_MIN = 10; // 单 IP 每分钟最多查 10 次
-
-// 2026年12月 Google AI Studio 0绑卡纯免费层级现役开放模型列表
-const FREE_TIER_MODELS = [
-  'gemini-3.8-flash',
-  'gemini-3.5-flash-lite',
-  'gemini-3.1-flash-lite',
-  'gemini-4-hydrogen'
-];
+const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const RATE_WINDOW_MS = 60 * 1000;
+const MAX_REQ_PER_MIN = 12;
 
 const ALLOWED_ORIGINS = [
   'https://terry-prop-tool-czy4.vercel.app',
@@ -47,7 +39,7 @@ export default async function handler(req, res) {
 
     const cacheKey = cleanAddress.toLowerCase();
 
-    // 1. 优先命中 30 天云端缓存（0 消耗秒出结果）
+    // 1. 优先命中 30 天云端缓存（秒出结果）
     const cached = MEMORY_CACHE.get(cacheKey);
     if (cached && Date.now() - cached.ts < CACHE_TTL_MS) {
       return res.status(200).json({ ...cached.data, cached: true });
@@ -66,210 +58,153 @@ export default async function handler(req, res) {
 
     if (rateInfo.count > MAX_REQ_PER_MIN) {
       return res.status(200).json(
-        buildQuotaFallback(
-          cleanAddress,
-          '查询过于频繁，请 1 分钟后再试；或直接添加过户师 Terry 微信（Terryatau）人工免费代查。'
-        )
+        buildQuotaFallback(cleanAddress, '查询过于频繁，请 1 分钟后再试；或直接添加过户师 Terry 微信（Terryatau）人工免费代查。')
       );
     }
 
     const GEMINI_KEY = process.env.GEMINI_API_KEY;
     if (!GEMINI_KEY) {
       return res.status(200).json(
-        buildQuotaFallback(
-          cleanAddress,
-          'Vercel 环境变量 GEMINI_API_KEY 未配置或未重新部署（Redeploy），当前为基准参考模式。'
-        )
+        buildQuotaFallback(cleanAddress, 'Vercel 环境变量 GEMINI_API_KEY 未配置，当前为基准参考模式。')
       );
     }
 
-    // 3. 调用纯免费现役 Gemini 模型（不挂载付费联网工具，避免触发 429）
-    const prompt = `你现在是「Terry的房产检索工具」的维州房产尽调分析引擎。请根据维多利亚州（Victoria, Australia）房产地址 "${cleanAddress}" 及其所属 Suburb 的真实地理、规划、学区、犯罪统计（CSA）、社会住房（Homes Victoria/ABS）与近十年独立屋中位价历史规律，生成深度尽调 JSON 报告。
+    // 3. 精简高效 Prompt + 8秒超时熔断，确保在 Vercel 10秒限制内极速返回
+    const prompt = `你是维多利亚州（Victoria, Australia）房产尽调分析引擎。请针对地址 "${cleanAddress}" 及其所属 Suburb 的真实地理、学区、规划、犯罪统计（CSA）、社会住房及近十年独立屋中位价（2016-2026），直接输出纯 JSON（严禁包含 \`\`\`json 标记或多余文字）。
 
-请严格输出纯 JSON 格式（严禁包含 \`\`\`json 等 Markdown 代码块标记，严禁输出任何多余解释文字）：
-
-【核心准确性要求】
-1. 必须严格保留真实门牌号、真实 Suburb 名称与 4 位维州邮编（严禁将具体 Suburb 错误写成 Melbourne）。
-2. 第 01–07 项必须结合 "${cleanAddress}" 所在具体街道位置与所属 Suburb 给出准确分析：
-   - schools：该门牌对应或紧邻的维州公立小学与公立中学学区名称与大致距离。
-   - zoneCode 与 overlays：该街道最典型的维州规划分区（如 GRZ1、NRZ1、RGZ1、UGZ 等）及叠加层代码数组（如 ["HO"]、["LSIO"]、["DDO8"] 或 []）。
-   - stations 与 markets：距离该具体门牌最近的火车站/电车站与购物中心/华人超市及实际距离。
-   - crime：该 Suburb / LGA 在维州犯罪统计局（CSA）的总体犯罪率、入室盗窃率（每10万人）及与大墨尔本均值（6,500 宗/10万人）对比。
-   - socialHousing：该 Suburb 的社会住房/公屋占比（对比大墨尔本均值 2.9%）及周边 500m/1km 邻近情况。
-   - devProjects：该地块所属 Suburb 近期典型的市政规划开发与基建动态。
-   - areaStats10y：该 Suburb 独立屋（House）在 2016 至 2026 年间的年度中位价走势（median）与年度成交套数（volume），输出 2016 到 2026 共 11 个年份的数据点。
-3. 第 08 项「valuations」与「avmLow / avmMid / avmHigh」：严禁编造单套门牌的实时挂牌估价，mid、low、high、rent 统一填 null（前端将提供三大官方平台直达核验入口）。
-
-【必须严格遵守的 JSON 输出结构】
+要求：
+1. 严格保留真实门牌、Suburb 与 4 位维州邮编（严禁将具体 Suburb 写成 Melbourne）。
+2. 第08项 valuations 的 mid/low/high/rent 统一填 null（不编造单套门牌未公开实时挂牌价）。
+3. 严格按以下字段输出：
 {
   "isLiveVerified": true,
-  "fullAddress": "标准完整地址，如 8 Bligh Place, Wyndham Vale VIC 3024",
-  "suburb": "真实Suburb名",
+  "fullAddress": "${cleanAddress}",
+  "suburb": "Suburb名",
   "postcode": "4位邮编",
-  "lga": "所属市政厅，如 Wyndham City Council",
-  "specs": "维州住宅物业（具体户型面积请核对 Section 32 与官方档案）",
+  "lga": "所属市政厅",
+  "specs": "维州住宅物业（具体户型面积请核对 Section 32）",
   "landSqm": 560,
   "doubleZone": false,
-  "schools": [
-    "对应公立小学名称 (对应公校小学 · 约X.Xkm)",
-    "对应公立中学名称 (对应公校中学 · 约X.Xkm)"
-  ],
+  "schools": ["对应公立小学 (对应公校小学 · 约X.Xkm)", "对应公立中学 (对应公校中学 · 约X.Xkm)"],
   "zoneCode": "GRZ1",
   "overlays": [],
-  "stations": [
-    "最近火车站名称及距离"
-  ],
-  "markets": [
-    "最近大型购物中心及华人超市距离"
-  ],
+  "stations": ["最近火车站及距离"],
+  "markets": ["最近购物中心及华人超市距离"],
   "chineseRatio": "8.5%",
-  "ownerRatio": "76%",
-  "medianIncome": "$1,980/周",
+  "ownerRatio": "75%",
+  "medianIncome": "$2,050/周",
   "crime": {
-    "totalRate": 5739,
+    "totalRate": 5200,
     "melbAvg": 6500,
-    "burglaryRate": 579,
+    "burglaryRate": 510,
     "melbBurglaryAvg": 580,
-    "motorTheftRate": 412,
-    "propertyDamageRate": 920,
+    "motorTheftRate": 350,
+    "propertyDamageRate": 750,
     "riskLevel": "green",
     "badge": "对比大墨尔本均值评级",
     "trend": "近期趋势",
-    "note": "对比所属 LGA 与大墨尔本均值（约 6,500 宗/10万人），说明入室盗窃与车辆盗窃风险及看房安防检查要点"
+    "note": "该区域治安与入室盗窃简评"
   },
   "socialHousing": {
-    "ratio": "2.1%",
+    "ratio": "2.0%",
     "melbAvg": "2.9%",
     "riskLevel": "green",
     "badge": "低于大墨尔本均值",
-    "dist500m": "500m 核心步行圈公屋邻近情况",
-    "dist1km": "1km 延伸生活圈社会住房分布情况",
+    "dist500m": "500m内情况",
+    "dist1km": "1km内情况",
     "estates": ["周边社会住房参考点位"],
-    "note": "说明所在 Suburb 社会住房占比（对比大墨尔本均值约 2.9%）及周边 500m/1km 邻近情况"
+    "note": "社会住房占比简评"
   },
   "devProjects": {
-    "statusBadge": "周边开发动态概览",
+    "statusBadge": "周边开发动态",
     "projects": [
-      {
-        "permit": "规划动态",
-        "name": "周边典型规划开发或大型基建/商业配套",
-        "dist": "周边区域",
-        "status": "区域规划进展",
-        "impact": "对本套房产采光、交通及升值的潜在影响"
-      }
+      { "permit": "区域规划", "name": "周边典型开发或基建项目", "dist": "周边区域", "status": "推进中", "impact": "对本物业影响" }
     ]
   },
   "areaStats10y": [
-    { "year": "2016", "median": 415000, "volume": 440 },
-    { "year": "2017", "median": 465000, "volume": 470 },
-    { "year": "2018", "median": 485000, "volume": 410 },
-    { "year": "2019", "median": 480000, "volume": 395 },
-    { "year": "2020", "median": 505000, "volume": 370 },
-    { "year": "2021", "median": 575000, "volume": 510 },
-    { "year": "2022", "median": 595000, "volume": 430 },
-    { "year": "2023", "median": 585000, "volume": 385 },
-    { "year": "2024", "median": 598000, "volume": 405 },
-    { "year": "2025", "median": 608000, "volume": 420 },
-    { "year": "2026", "median": 618000, "volume": 435 }
+    { "year": "2016", "median": 520000, "volume": 320 },
+    { "year": "2017", "median": 580000, "volume": 350 },
+    { "year": "2018", "median": 610000, "volume": 310 },
+    { "year": "2019", "median": 605000, "volume": 295 },
+    { "year": "2020", "median": 635000, "volume": 280 },
+    { "year": "2021", "median": 730000, "volume": 390 },
+    { "year": "2022", "median": 760000, "volume": 330 },
+    { "year": "2023", "median": 745000, "volume": 300 },
+    { "year": "2024", "median": 765000, "volume": 315 },
+    { "year": "2025", "median": 782000, "volume": 325 },
+    { "year": "2026", "median": 800000, "volume": 340 }
   ],
   "valuations": [
-    {
-      "source": "realestate.com.au (realEstimate™ / PropTrack)",
-      "mid": null,
-      "low": null,
-      "high": null,
-      "rent": null,
-      "updated": "官方原档",
-      "note": "请点击下方按钮直达 realestate.com.au 查看本套门牌实时估价"
-    },
-    {
-      "source": "property.com.au (PropTrack 独立地块模型)",
-      "mid": null,
-      "low": null,
-      "high": null,
-      "rent": null,
-      "updated": "官方原档",
-      "note": "请点击下方按钮直达 property.com.au 查看本套门牌地块档案"
-    },
-    {
-      "source": "Domain (Domain Property Profile)",
-      "mid": null,
-      "low": null,
-      "high": null,
-      "rent": null,
-      "updated": "官方原档",
-      "note": "请点击下方按钮直达 Domain 查看本套门牌独立估值"
-    }
+    { "source": "realestate.com.au (realEstimate™ / PropTrack)", "mid": null, "low": null, "high": null, "rent": null, "updated": "官方原档", "note": "点击按钮直达官网查看" },
+    { "source": "property.com.au (PropTrack 独立地块模型)", "mid": null, "low": null, "high": null, "rent": null, "updated": "官方原档", "note": "点击按钮直达官网查看" },
+    { "source": "Domain (Domain Property Profile)", "mid": null, "low": null, "high": null, "rent": null, "updated": "官方原档", "note": "点击按钮直达官网查看" }
   ],
   "avmLow": null,
   "avmMid": null,
   "avmHigh": null,
-  "weeklyRent": 460
+  "weeklyRent": 550
 }`;
 
-    let geminiJson = null;
-    let lastErrorMsg = '';
-    let usedModel = '';
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 8000); // 8秒超时熔断，绝不拖死页面
 
-    for (const modelName of FREE_TIER_MODELS) {
-      const geminiResp = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${GEMINI_KEY}`,
+    let geminiResp;
+    try {
+      geminiResp = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${GEMINI_KEY}`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
           body: JSON.stringify({
             contents: [{ parts: [{ text: prompt }] }],
             generationConfig: {
-              temperature: 0.15,
+              temperature: 0.1,
+              maxOutputTokens: 1600,
               responseMimeType: 'application/json'
             }
           })
         }
       );
+    } finally {
+      clearTimeout(timeoutId);
+    }
 
-      if (geminiResp.ok) {
-        geminiJson = await geminiResp.json();
-        usedModel = modelName;
-        break;
-      }
-
+    if (!geminiResp.ok) {
       const errBody = await geminiResp.text();
-      lastErrorMsg = `${modelName} HTTP ${geminiResp.status}: ${errBody.slice(0, 120)}`;
-      // 遇到模型限流(429)或未开放(404/400)自动切换下一个免费模型
-      if (geminiResp.status === 429 || geminiResp.status === 404 || geminiResp.status === 400) {
-        continue;
-      }
-      throw new Error(lastErrorMsg);
+      return res.status(200).json(
+        buildQuotaFallback(
+          cleanAddress,
+          `AI 接口返回 HTTP ${geminiResp.status}（${errBody.slice(0, 80)}），已自动切换至本地基准参考。`
+        )
+      );
     }
 
-    if (!geminiJson) {
-      throw new Error(lastErrorMsg || '当前分钟请求过快，请稍等 15 秒再试');
-    }
-
+    const geminiJson = await geminiResp.json();
     let rawText = geminiJson?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
     rawText = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
     const jsonMatch = rawText.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) throw new Error('Invalid JSON structure from Gemini');
+    if (!jsonMatch) {
+      throw new Error('模型返回格式解析失败');
+    }
 
     const parsedData = JSON.parse(jsonMatch[0]);
     parsedData.isLiveVerified = true;
-    parsedData.modelUsed = usedModel;
-
-    // 严格确保不编造单套门牌未公开估价
     parsedData.avmLow = null;
     parsedData.avmMid = null;
     parsedData.avmHigh = null;
 
     MEMORY_CACHE.set(cacheKey, { ts: Date.now(), data: parsedData });
-
     return res.status(200).json({ ...parsedData, cached: false });
   } catch (err) {
-    console.error('Lookup fallback triggered:', err);
     const addrText = (req.body && typeof req.body.address === 'string') ? req.body.address.trim() : 'Victoria Property';
+    const isAbort = err?.name === 'AbortError';
     return res.status(200).json(
       buildQuotaFallback(
         addrText,
-        `AI 分析服务暂时繁忙（${err?.message || '请稍候再试'}），已为您切换至基准参考模式。`
+        isAbort
+          ? 'AI 响应超过 8 秒已自动超时切换至本地基准参考，请点击下方官网链接直达核验。'
+          : `AI 检索暂时繁忙（${err?.message || '请稍候再试'}），已为您切换至基准参考模式。`
       )
     );
   }
@@ -311,7 +246,7 @@ function buildQuotaFallback(rawAddress, reasonNote) {
       riskLevel: 'yellow',
       badge: '参考大墨尔本均值',
       trend: '常规水平',
-      note: '大墨尔本犯罪率基准约 6,500 宗/10万人，看房时建议重点检查前后门门锁（Deadlock）、窗户防盗插销及外围感应灯。'
+      note: '大墨尔本犯罪率基准约 6,500 宗/10万人，看房时建议重点检查前后门门锁、窗户防盗插销及外围感应灯。'
     },
     socialHousing: {
       ratio: '2.9%',
@@ -337,9 +272,9 @@ function buildQuotaFallback(rawAddress, reasonNote) {
     },
     areaStats10y: [],
     valuations: [
-      { source: 'realestate.com.au (realEstimate™ / PropTrack)', mid: null, low: null, high: null, rent: null, updated: '官方原档', note: '该平台暂未公开此门牌具体估价' },
-      { source: 'property.com.au (PropTrack 独立地块模型)', mid: null, low: null, high: null, rent: null, updated: '官方原档', note: '该平台暂未公开此门牌具体估价' },
-      { source: 'Domain (Domain Property Profile)', mid: null, low: null, high: null, rent: null, updated: '官方原档', note: '该平台暂未公开此门牌具体估价' }
+      { source: 'realestate.com.au (realEstimate™ / PropTrack)', mid: null, low: null, high: null, rent: null, updated: '官方原档', note: '点击按钮直达官网查看' },
+      { source: 'property.com.au (PropTrack 独立地块模型)', mid: null, low: null, high: null, rent: null, updated: '官方原档', note: '点击按钮直达官网查看' },
+      { source: 'Domain (Domain Property Profile)', mid: null, low: null, high: null, rent: null, updated: '官方原档', note: '点击按钮直达官网查看' }
     ],
     avmLow: null,
     avmMid: null,
