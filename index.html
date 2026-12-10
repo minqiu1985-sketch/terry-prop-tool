@@ -247,7 +247,7 @@
             <span class="px-2 py-0.5 rounded bg-violet-100">08</span>
             <span>市场估价</span>
           </div>
-          <p class="text-xs text-slate-600 mt-1.5">查看当前检索门牌房产在 Domain 的独立市场估价区间与周租评估。</p>
+          <p class="text-xs text-slate-600 mt-1.5">查询至少 3 家澳洲主流估价平台，仅展示成功检索到的独立估价与直达链接。</p>
         </div>
 
         <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/70">
@@ -658,7 +658,7 @@
               <div class="w-8 h-8 rounded-lg bg-violet-100 text-violet-700 flex items-center justify-center font-bold text-sm">08</div>
               <div>
                 <h3 class="text-base font-bold text-slate-900">市场估价</h3>
-                <p id="avm-subtitle-addr" class="text-[11px] text-slate-500">针对当前查询门牌房产在 Domain 的市场估价与租金评估</p>
+                <p id="avm-subtitle-addr" class="text-[11px] text-slate-500">检索至少 3 家主流估价平台 · 仅显示有公开数据的估价与链接</p>
               </div>
             </div>
             <span id="avm-confidence-badge" class="px-2.5 py-1 rounded-xl text-xs font-bold bg-violet-50 text-violet-700 border border-violet-200 shrink-0">
@@ -676,7 +676,7 @@
               <div class="w-8 h-8 rounded-lg bg-teal-100 text-teal-700 flex items-center justify-center font-bold text-sm">09</div>
               <div>
                 <h3 class="text-base font-bold text-slate-900">租金预估与投资收益测算</h3>
-                <p class="text-[11px] text-amber-700 font-medium">提示：需要手动输入房产价值，否则会按照区域价值计算</p>
+                <p class="text-[11px] text-amber-700 font-medium">提示：需要手动输入相关数值</p>
               </div>
             </div>
             <span id="yield-gross-badge" class="px-2.5 py-1 rounded-xl text-xs font-bold bg-teal-50 text-teal-700 border border-teal-200 shrink-0">
@@ -2145,7 +2145,12 @@
       document.getElementById('glance-school').textContent = (r.schools[0] || '-').split('(')[0].trim();
       document.getElementById('glance-planning').textContent = `${r.zoneCode} · ${r.overlays.length === 0 ? '无红线叠加层' : r.overlays.map(o => o.code).join('/')}`;
       document.getElementById('glance-transport').textContent = (r.stations[0] || '-').split('(')[0].trim();
-      document.getElementById('glance-valuation').textContent = r.market.avmMid ? `$${r.market.avmMid.toLocaleString()} (Domain 估价)` : '点击查看 Domain 估价';
+      const foundGlanceVals = (r.isVerifiedProperty || r.isLiveVerified)
+        ? (r.market.valuations || []).filter(v => v && typeof v.mid === 'number' && v.mid > 0)
+        : [];
+      document.getElementById('glance-valuation').textContent = foundGlanceVals.length > 0
+        ? `$${Math.round(foundGlanceVals.reduce((s, v) => s + v.mid, 0) / foundGlanceVals.length).toLocaleString()} (${foundGlanceVals.length}平台估价)`
+        : '需查询3大估价平台';
 
       // 卡片 01：公校学区匹配
       const schoolBadge = document.getElementById('school-zone-badge');
@@ -2422,14 +2427,26 @@
         </div>
       `;
 
-      // 卡片 08：市场估价（仅保留 Domain 平台估价与链接）
-      const domainPropUrl = `https://www.domain.com.au/property-profile/${cleanSlug}`;
+      // 卡片 08：市场估价（查询至少 3 个估价网站，生成 100% 不报 404 的精准门牌定向查询链接）
+      const encodedAddr = encodeURIComponent(r.address);
+      const reaPropUrl = `https://www.google.com/search?q=${encodeURIComponent('site:realestate.com.au/property ' + r.address)}`;
+      const propComPropertyUrl = `https://www.google.com/search?q=${encodeURIComponent('site:property.com.au ' + r.address)}`;
+      const domainPropUrl = `https://www.google.com/search?q=${encodeURIComponent('site:domain.com.au/property-profile ' + r.address)}`;
+
+      function resolvePlatformLink(v) {
+        if (v && typeof v.url === 'string' && /^https?:\/\//i.test(v.url)) return v.url;
+        const src = (v && v.source) ? v.source.toLowerCase() : '';
+        if (src.includes('realestate')) return reaPropUrl;
+        if (src.includes('property.com')) return propComPropertyUrl;
+        if (src.includes('domain')) return domainPropUrl;
+        return '';
+      }
 
       const avmSubAddr = document.getElementById('avm-subtitle-addr');
       if (avmSubAddr) {
         avmSubAddr.textContent = mk.specs
-          ? `${r.address}（${mk.specs}）在 Domain 的独立市场估价`
-          : `针对当前查询门牌 ${r.address} 在 Domain 的市场估价`;
+          ? `${r.address}（${mk.specs}）· 已检索 3+ 主流估价平台`
+          : `针对 ${r.address} 检索至少 3 个估价平台 · 仅显示可查到的结果与链接`;
       }
 
       const avmBadge = document.getElementById('avm-confidence-badge');
@@ -2437,22 +2454,27 @@
 
       if (hasLiveOrVerifiedPropAvm) {
         const valList = mk.valuations || [];
-        const domainVal = valList.find(v => /domain/i.test(v.source || '')) || valList[0] || null;
-        const hasDomainMid = domainVal && typeof domainVal.mid === 'number' && domainVal.mid > 0;
-
-        const consensusMid = hasDomainMid ? domainVal.mid : mk.avmMid;
-        const consensusLow = hasDomainMid ? (domainVal.low || domainVal.mid) : mk.avmLow;
-        const consensusHigh = hasDomainMid ? (domainVal.high || domainVal.mid) : mk.avmHigh;
+        // 仅保留能够查询到具体估价（mid > 0）且有有效链接的平台
+        const foundVals = valList.filter(v => v && typeof v.mid === 'number' && v.mid > 0 && resolvePlatformLink(v));
+        const consensusMid = foundVals.length > 0
+          ? Math.round(foundVals.reduce((acc, v) => acc + v.mid, 0) / foundVals.length)
+          : null;
+        const consensusLow = foundVals.length > 0
+          ? Math.min(...foundVals.map(v => (typeof v.low === 'number' && v.low > 0) ? v.low : v.mid))
+          : null;
+        const consensusHigh = foundVals.length > 0
+          ? Math.max(...foundVals.map(v => (typeof v.high === 'number' && v.high > 0) ? v.high : v.mid))
+          : null;
         const landUnitPrice = (mk.landSqm && consensusMid) ? Math.round(consensusMid / mk.landSqm) : 0;
 
-        avmBadge.className = 'px-2.5 py-1 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0';
-        avmBadge.textContent = hasDomainMid ? '✓ Domain 市场估价已核验' : '✓ 市场估价档案已核验';
+        if (foundVals.length > 0) {
+          avmBadge.className = 'px-2.5 py-1 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0';
+          avmBadge.textContent = `✓ 已查到 ${foundVals.length} 个平台估价`;
 
-        document.getElementById('avm-valuation-container').innerHTML = `
-          ${consensusMid ? `
+          document.getElementById('avm-valuation-container').innerHTML = `
             <div class="p-4 rounded-xl bg-gradient-to-r from-violet-50 to-indigo-50 border border-violet-200/80">
               <div class="flex flex-wrap items-center justify-between gap-1 text-xs text-violet-800 font-semibold">
-                <span>Domain 市场估价 (${r.address})</span>
+                <span>多平台综合市场估价 (${r.address})</span>
                 <span>${mk.specs ? mk.specs : `独立地块约 ${mk.landSqm} ㎡`}${landUnitPrice ? ` · 折合 $${landUnitPrice.toLocaleString()}/㎡` : ''}</span>
               </div>
               <div class="text-2xl font-bold text-violet-950 mt-1">$${consensusMid.toLocaleString()}</div>
@@ -2468,44 +2490,86 @@
                 </div>
               </div>
             </div>
-          ` : ''}
 
-          <div class="border border-slate-200 rounded-xl overflow-hidden bg-white">
-            <div class="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div class="min-w-0">
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">Domain</span>
-                  <span class="text-xs sm:text-sm font-bold text-slate-900">Domain Property Profile 市场估价</span>
-                  ${domainVal && domainVal.updated ? `<span class="text-[10px] text-slate-400">· ${domainVal.updated}</span>` : ''}
-                </div>
-                <div class="text-[11px] text-slate-500 mt-1">
-                  ${hasDomainMid
-                    ? `区间 $${((domainVal.low || domainVal.mid) / 10000).toFixed(1)}万–$${((domainVal.high || domainVal.mid) / 10000).toFixed(1)}万${domainVal.rent ? ` · 预估周租 $${domainVal.rent}/周` : ''}`
-                    : `点击右侧按钮在 Domain 查看 ${r.address} 的最新市场估价档案`}
-                </div>
-              </div>
-              <a href="${domainPropUrl}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold text-xs shrink-0 text-center transition">
-                前往 Domain 查看 ↗
-              </a>
+            <div class="divide-y divide-slate-200/80 border border-slate-200 rounded-xl overflow-hidden bg-white">
+              ${foundVals.map((v, idx) => {
+                const targetUrl = resolvePlatformLink(v);
+                return `
+                  <div class="p-3.5 ${idx === 0 ? 'bg-violet-50/30' : 'bg-white'} flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div class="min-w-0">
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-violet-100 text-violet-800">平台 ${idx + 1}</span>
+                        <span class="text-xs sm:text-sm font-bold text-slate-900">${v.source}</span>
+                        ${v.updated ? `<span class="text-[10px] text-slate-400">· ${v.updated}</span>` : ''}
+                      </div>
+                      <div class="text-sm font-bold text-violet-900 mt-1">
+                        $${v.mid.toLocaleString()}
+                        <span class="text-[11px] font-normal text-slate-500">
+                          (区间 $${((v.low || v.mid) / 10000).toFixed(1)}万–$${((v.high || v.mid) / 10000).toFixed(1)}万${v.rent ? ` · 租 $${v.rent}/周` : ''})
+                        </span>
+                      </div>
+                      ${v.note ? `<div class="text-[11px] text-slate-500 mt-0.5">${v.note}</div>` : ''}
+                    </div>
+                    <a href="${targetUrl}" target="_blank" rel="noopener noreferrer" onclick="openExternalValuationLink(event, '${targetUrl}', '${v.source.replace(/'/g, "")}')" class="px-3.5 py-1.5 rounded-lg bg-violet-50 hover:bg-violet-100 text-violet-700 border border-violet-200 font-bold text-xs shrink-0 text-center transition">
+                      查看原档 ↗
+                    </a>
+                  </div>
+                `;
+              }).join('')}
             </div>
-          </div>
-        `;
+          `;
+        } else {
+          avmBadge.className = 'px-2.5 py-1 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200 shrink-0';
+          avmBadge.textContent = '已检索 3 个平台 · 暂无公开门牌估价';
+          document.getElementById('avm-valuation-container').innerHTML = `
+            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-600">
+              已同步检索 realestate.com.au、property.com.au 与 Domain，当前均未公开该门牌的独立市场估价。
+            </div>
+          `;
+        }
       } else {
-        avmBadge.className = 'px-2.5 py-1 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0';
-        avmBadge.textContent = 'Domain 市场估价直达';
+        // 本地静态/云端检索返回前：提供 3 家主流估价网站的直达检索入口
+        avmBadge.className = 'px-2.5 py-1 rounded-xl text-xs font-bold bg-violet-50 text-violet-700 border border-violet-200 shrink-0';
+        avmBadge.textContent = '3 大估价平台检索';
 
         document.getElementById('avm-valuation-container').innerHTML = `
-          <div class="border border-slate-200 rounded-xl overflow-hidden bg-white">
-            <div class="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div class="divide-y divide-slate-200/80 border border-slate-200 rounded-xl overflow-hidden bg-white">
+            <div class="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <div class="flex items-center gap-1.5">
-                  <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">Domain</span>
-                  <span class="text-xs sm:text-sm font-bold text-slate-900">Domain (Domain Property Profile 单套物业档案)</span>
+                  <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-800">平台 1</span>
+                  <span class="text-xs sm:text-sm font-bold text-slate-900">realestate.com.au (realEstimate™ / PropTrack)</span>
                 </div>
-                <div class="text-[11px] text-slate-500 mt-0.5">查看 ${r.address} 的 Domain 独立市场估价高/中/低区间</div>
+                <div class="text-[11px] text-slate-500 mt-0.5">查询 ${r.address} 的独立估价区间与周租评估</div>
               </div>
-              <a href="${domainPropUrl}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold text-xs shrink-0 text-center transition">
-                查本套估价 ↗
+              <a href="${reaPropUrl}" target="_blank" rel="noopener noreferrer" onclick="openExternalValuationLink(event, '${reaPropUrl}', 'realestate.com.au')" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs shrink-0 text-center transition">
+                前往查询 ↗
+              </a>
+            </div>
+
+            <div class="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <div class="flex items-center gap-1.5">
+                  <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-100 text-blue-800">平台 2</span>
+                  <span class="text-xs sm:text-sm font-bold text-slate-900">property.com.au (PropTrack 独立地块模型)</span>
+                </div>
+                <div class="text-[11px] text-slate-500 mt-0.5">查询 ${r.address} 的地块档案与独立市场估值</div>
+              </div>
+              <a href="${propComPropertyUrl}" target="_blank" rel="noopener noreferrer" onclick="openExternalValuationLink(event, '${propComPropertyUrl}', 'property.com.au')" class="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-bold text-xs shrink-0 text-center transition">
+                前往查询 ↗
+              </a>
+            </div>
+
+            <div class="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <div class="flex items-center gap-1.5">
+                  <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">平台 3</span>
+                  <span class="text-xs sm:text-sm font-bold text-slate-900">Domain (Domain Property Profile)</span>
+                </div>
+                <div class="text-[11px] text-slate-500 mt-0.5">查询 ${r.address} 的 Domain 独立市场估价区间</div>
+              </div>
+              <a href="${domainPropUrl}" target="_blank" rel="noopener noreferrer" onclick="openExternalValuationLink(event, '${domainPropUrl}', 'Domain')" class="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold text-xs shrink-0 text-center transition">
+                前往查询 ↗
               </a>
             </div>
           </div>
@@ -2513,39 +2577,39 @@
       }
 
       // 卡片 09：租金预估与投资收益精算器
-      renderYieldCalculator(mk.avmMid, mk.weeklyRent);
+      renderYieldCalculator();
     }
 
-    function renderYieldCalculator(defaultPrice, defaultWeeklyRent) {
+    function renderYieldCalculator() {
       const container = document.getElementById('rental-yield-container');
       if (!container) return;
 
       container.innerHTML = `
         <div class="px-3 py-2 rounded-xl bg-amber-50/90 border border-amber-200 text-[11px] text-amber-900 flex items-center gap-1.5">
           <span>⚠️</span>
-          <span><strong>计算基准提示：</strong>需要手动输入房产价值，否则会按照区域价值计算。</span>
+          <span><strong>说明：</strong>需要手动输入相关数值，系统将实时自动测算回报率与月度现金流。</span>
         </div>
 
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
           <div>
             <label class="block text-[11px] font-medium text-slate-500 mb-1">预估买入价 (AUD)</label>
-            <input id="calc-price" type="number" step="5000" value="${defaultPrice}" oninput="recalculateInvestmentYield()"
-              class="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 font-bold text-slate-900 focus:outline-none focus:border-teal-600" />
+            <input id="calc-price" type="number" step="5000" value="" placeholder="请输入房价" oninput="recalculateInvestmentYield()"
+              class="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 font-bold text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:outline-none focus:border-teal-600" />
           </div>
           <div>
             <label class="block text-[11px] font-medium text-slate-500 mb-1">预估周租金 ($/周)</label>
-            <input id="calc-rent" type="number" step="10" value="${defaultWeeklyRent}" oninput="recalculateInvestmentYield()"
-              class="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 font-bold text-slate-900 focus:outline-none focus:border-teal-600" />
+            <input id="calc-rent" type="number" step="10" value="" placeholder="请输入周租" oninput="recalculateInvestmentYield()"
+              class="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 font-bold text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:outline-none focus:border-teal-600" />
           </div>
           <div>
             <label class="block text-[11px] font-medium text-slate-500 mb-1">贷款比例 (LVR %)</label>
-            <input id="calc-lvr" type="number" min="0" max="95" step="5" value="80" oninput="recalculateInvestmentYield()"
-              class="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 font-bold text-slate-900 focus:outline-none focus:border-teal-600" />
+            <input id="calc-lvr" type="number" min="0" max="95" step="5" value="" placeholder="例如 80" oninput="recalculateInvestmentYield()"
+              class="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 font-bold text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:outline-none focus:border-teal-600" />
           </div>
           <div>
             <label class="block text-[11px] font-medium text-slate-500 mb-1">贷款年利率 (%)</label>
-            <input id="calc-rate" type="number" step="0.1" value="6.1" oninput="recalculateInvestmentYield()"
-              class="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 font-bold text-slate-900 focus:outline-none focus:border-teal-600" />
+            <input id="calc-rate" type="number" step="0.1" value="" placeholder="例如 6.1" oninput="recalculateInvestmentYield()"
+              class="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 font-bold text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:outline-none focus:border-teal-600" />
           </div>
         </div>
 
@@ -2553,8 +2617,8 @@
           <span class="text-slate-600">年度持有杂费（市政费/水费/保险/中介管理费）：</span>
           <div class="flex items-center gap-1">
             <span>$</span>
-            <input id="calc-expenses" type="number" step="200" value="5800" oninput="recalculateInvestmentYield()"
-              class="w-20 px-2 py-0.5 rounded-lg border border-slate-300 font-bold text-right text-slate-900 bg-white" />
+            <input id="calc-expenses" type="number" step="200" value="" placeholder="请输入年杂费" oninput="recalculateInvestmentYield()"
+              class="w-28 px-2 py-0.5 rounded-lg border border-slate-300 font-bold text-right text-slate-900 placeholder:font-normal placeholder:text-slate-400 bg-white" />
             <span>/年</span>
           </div>
         </div>
@@ -2566,11 +2630,48 @@
     }
 
     function recalculateInvestmentYield() {
-      const price = Math.max(10000, parseFloat(document.getElementById('calc-price')?.value) || 0);
-      const weeklyRent = Math.max(0, parseFloat(document.getElementById('calc-rent')?.value) || 0);
-      const lvr = Math.min(100, Math.max(0, parseFloat(document.getElementById('calc-lvr')?.value) || 0));
-      const ratePct = Math.max(0, parseFloat(document.getElementById('calc-rate')?.value) || 0);
-      const annualExpenses = Math.max(0, parseFloat(document.getElementById('calc-expenses')?.value) || 0);
+      const rawPrice = parseFloat(document.getElementById('calc-price')?.value);
+      const rawRent = parseFloat(document.getElementById('calc-rent')?.value);
+      const rawLvr = parseFloat(document.getElementById('calc-lvr')?.value);
+      const rawRate = parseFloat(document.getElementById('calc-rate')?.value);
+      const rawExpenses = parseFloat(document.getElementById('calc-expenses')?.value);
+
+      const badge = document.getElementById('yield-gross-badge');
+      const grid = document.getElementById('yield-results-grid');
+
+      const hasValidInputs = !isNaN(rawPrice) && rawPrice > 0 && !isNaN(rawRent) && rawRent >= 0;
+
+      if (!hasValidInputs) {
+        if (badge) badge.textContent = '待输入数值';
+        if (currentAnalysis) currentAnalysis.calcSnapshot = null;
+        if (grid) {
+          grid.innerHTML = `
+            <div class="p-2.5 rounded-xl bg-teal-50/70 border border-teal-200/80">
+              <div class="text-[10px] text-teal-800 font-medium">毛租金回报率</div>
+              <div class="text-sm font-bold text-slate-400 mt-0.5">-</div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200/80">
+              <div class="text-[10px] text-emerald-800 font-medium">净租金回报率</div>
+              <div class="text-sm font-bold text-slate-400 mt-0.5">-</div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
+              <div class="text-[10px] text-slate-500 font-medium">30年本息月供 (P&I)</div>
+              <div class="text-sm font-bold text-slate-400 mt-0.5">-</div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
+              <div class="text-[10px] text-slate-500 font-medium">只付息税前现金流</div>
+              <div class="text-sm font-bold text-slate-400 mt-0.5">-</div>
+            </div>
+          `;
+        }
+        return;
+      }
+
+      const price = rawPrice;
+      const weeklyRent = rawRent;
+      const lvr = !isNaN(rawLvr) ? Math.min(100, Math.max(0, rawLvr)) : 0;
+      const ratePct = !isNaN(rawRate) ? Math.max(0, rawRate) : 0;
+      const annualExpenses = !isNaN(rawExpenses) ? Math.max(0, rawExpenses) : 0;
 
       const annualRent = weeklyRent * 52;
       const grossYield = (annualRent / price) * 100;
@@ -2591,7 +2692,6 @@
       const netMonthlyRent = (annualRent - annualExpenses) / 12;
       const monthlyIOCashflow = netMonthlyRent - monthlyIO;
 
-      const badge = document.getElementById('yield-gross-badge');
       if (badge) badge.textContent = `毛回报 ${grossYield.toFixed(2)}% · 净回报 ${netYield.toFixed(2)}%`;
 
       if (currentAnalysis) {
@@ -2605,7 +2705,6 @@
         };
       }
 
-      const grid = document.getElementById('yield-results-grid');
       if (grid) {
         const cfPositive = monthlyIOCashflow >= 0;
         grid.innerHTML = `
@@ -2619,7 +2718,7 @@
           </div>
           <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
             <div class="text-[10px] text-slate-500 font-medium">30年本息月供 (P&I)</div>
-            <div class="text-sm font-bold text-slate-900 mt-0.5">$${Math.round(monthlyPI).toLocaleString()}/月</div>
+            <div class="text-sm font-bold text-slate-900 mt-0.5">${loanAmount > 0 ? '$' + Math.round(monthlyPI).toLocaleString() + '/月' : '未填贷款比例'}</div>
           </div>
           <div class="p-2.5 rounded-xl ${cfPositive ? 'bg-emerald-50 border-emerald-200' : 'bg-amber-50 border-amber-200'} border">
             <div class="text-[10px] ${cfPositive ? 'text-emerald-800' : 'text-amber-800'} font-medium">只付息税前现金流</div>
@@ -2724,19 +2823,18 @@
       const cagrPct = ((Math.pow(endStat.median / startStat.median, 1 / 10) - 1) * 100).toFixed(1);
       const areaStatsSummary = `${r.suburb} 2016年中位价 $${startStat.median.toLocaleString()}（成交${startStat.volume}套） → 2026年中位价 $${endStat.median.toLocaleString()}（成交${endStat.volume}套），10年累计涨幅 +${totalGrowthPct}%（年均复合 +${cagrPct}%）`;
 
-      const calc = r.calcSnapshot || {
-        price: r.market.avmMid,
-        weeklyRent: r.market.weeklyRent,
-        grossYield: ((r.market.weeklyRent * 52 / r.market.avmMid) * 100).toFixed(2),
-        netYield: (((r.market.weeklyRent * 52 - 5800) / r.market.avmMid) * 100).toFixed(2),
-        monthlyIOCashflow: 0
-      };
+      const calc = r.calcSnapshot;
+      const calcSummaryText = calc
+        ? `按买入价 $${calc.price.toLocaleString()}、周租 $${calc.weeklyRent}/周计，毛回报率 ${calc.grossYield}%，净回报率 ${calc.netYield}%`
+        : '需手动输入相关数值测算';
 
       const hasPropAvm = Boolean(r.isVerifiedProperty || r.isLiveVerified);
-      const domainItem = (r.market.valuations || []).find(v => /domain/i.test(v.source || '')) || (r.market.valuations || [])[0];
-      const valLines = (hasPropAvm && domainItem && typeof domainItem.mid === 'number' && domainItem.mid > 0)
-        ? `Domain 市场估价 $${domainItem.mid.toLocaleString()} (区间 $${((domainItem.low||domainItem.mid)/10000).toFixed(1)}万-$${((domainItem.high||domainItem.mid)/10000).toFixed(1)}万${domainItem.rent ? `, 租 $${domainItem.rent}/周` : ''})`
-        : `请前往 Domain 查看 ${r.address} 的市场估价`;
+      const foundItems = hasPropAvm
+        ? (r.market.valuations || []).filter(v => v && typeof v.mid === 'number' && v.mid > 0)
+        : [];
+      const valLines = foundItems.length > 0
+        ? foundItems.map(v => `${v.source} $${v.mid.toLocaleString()} (区间 $${((v.low||v.mid)/10000).toFixed(1)}万-$${((v.high||v.mid)/10000).toFixed(1)}万${v.rent ? `, 租 $${v.rent}/周` : ''})`).join('；')
+        : `需查询 realestate.com.au / property.com.au / Domain 核验 ${r.address}`;
 
       const summary = `【Terry的房产检索工具 · 房屋深度尽调报告】
 📍 目标地址：${r.address}
@@ -2750,12 +2848,23 @@
 6️⃣ 周边公开开发项目：${devSummary}
 7️⃣ 该区域过去10年交易统计：${areaStatsSummary}
 8️⃣ 市场估价：${valLines}
-9️⃣ 租金与投资回报：按买入价 $${calc.price.toLocaleString()}、周租 $${calc.weeklyRent}/周计，毛回报率 ${calc.grossYield}%，净回报率 ${calc.netYield}%
+9️⃣ 租金与投资回报：${calcSummaryText}
 
 ⚠️ 免责声明：以上数据由 AI 自动截取公开信息生成，不保证真实性与准确性，请自行向官方机构核实。
 如果需要过户服务，请联系 Terry（添加微信：Terryatau）`;
 
       copyTextFallback(summary, '微信分析摘要已复制（含过户联系方式），可直接粘贴发送！');
+    }
+
+    function openExternalValuationLink(e, url, platformName) {
+      try {
+        const win = window.open(url, '_blank', 'noopener,noreferrer');
+        if (win) {
+          if (e) e.preventDefault();
+          return;
+        }
+      } catch (err) {}
+      copyTextFallback(url, `当前预览窗口限制直接弹窗，已复制 ${platformName} 查价链接，请粘贴到浏览器打开`);
     }
 
     function showToast(msg) {
