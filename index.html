@@ -2418,20 +2418,21 @@
         <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 bg-slate-50 px-3 py-2 rounded-xl border border-slate-200/70">
           <span>核验 ${r.suburb} 官方区域大盘统计：</span>
           <div class="flex flex-wrap gap-2 font-semibold">
-            <a href="${reaLookupUrl}" target="_blank" rel="noopener noreferrer" class="text-rose-700 hover:underline">realestate.com.au ↗</a>
+            <a href="${reaLookupUrl}" target="_blank" rel="noopener noreferrer" onclick="openExternalValuationLink(event, '${reaLookupUrl}', 'realestate.com.au 区域大盘')" class="text-rose-700 hover:underline">realestate.com.au ↗</a>
             <span>·</span>
-            <a href="${domainLookupUrl}" target="_blank" rel="noopener noreferrer" class="text-emerald-700 hover:underline">Domain Suburb Profile ↗</a>
+            <a href="${domainLookupUrl}" target="_blank" rel="noopener noreferrer" onclick="openExternalValuationLink(event, '${domainLookupUrl}', 'Domain 区域档案')" class="text-emerald-700 hover:underline">Domain Suburb Profile ↗</a>
             <span>·</span>
-            <a href="${propComLookupUrl}" target="_blank" rel="noopener noreferrer" class="text-blue-700 hover:underline">property.com.au ↗</a>
+            <a href="${propComLookupUrl}" target="_blank" rel="noopener noreferrer" onclick="openExternalValuationLink(event, '${propComLookupUrl}', 'property.com.au 区域统计')" class="text-blue-700 hover:underline">property.com.au ↗</a>
           </div>
         </div>
       `;
 
-      // 卡片 08：市场估价（查询至少 3 个估价网站，生成 100% 不报 404 的精准门牌定向查询链接）
-      const encodedAddr = encodeURIComponent(r.address);
-      const reaPropUrl = `https://www.google.com/search?q=${encodeURIComponent('site:realestate.com.au/property ' + r.address)}`;
-      const propComPropertyUrl = `https://www.google.com/search?q=${encodeURIComponent('site:property.com.au ' + r.address)}`;
-      const domainPropUrl = `https://www.google.com/search?q=${encodeURIComponent('site:domain.com.au/property-profile ' + r.address)}`;
+      // 卡片 08：市场估价（直接指向对应这套门牌房产的官方独立档案页面）
+      const streetOnlyPart = (r.address.split(',')[0] || r.address).trim();
+      const streetSlug = streetOnlyPart.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      const reaPropUrl = `https://www.realestate.com.au/property/${cleanSlug}`;
+      const propComPropertyUrl = `https://www.property.com.au/vic/${suburbSlug}/${streetSlug}/`;
+      const domainPropUrl = `https://www.domain.com.au/property-profile/${cleanSlug}`;
 
       function resolvePlatformLink(v) {
         if (v && typeof v.url === 'string' && /^https?:\/\//i.test(v.url)) return v.url;
