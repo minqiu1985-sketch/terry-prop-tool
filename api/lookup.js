@@ -124,14 +124,61 @@ async function queryVicmapPlanningByCoords(lat, lng, signal) {
   return null;
 }
 
-// 2. 维州政府官方 Vicmap Parcel（地籍多边形测算精确土地面积㎡）
-async function queryVicmapParcelAreaByCoords(lat, lng, signal) {
+// 2. 维州政府官方 Vicmap Address + Vicmap Parcel（先按门牌文本精确匹配地籍，再用25米容差空间查询兜底，解决道路中心线偏移导致面积未命中问题）
+async function queryVicmapParcelArea(cleanAddress, lat, lng, signal) {
+  // Step 2A: 优先按门牌地址文本查询维州官方 Vicmap Address / Property 图层（消除 Nominatim 坐标落在路中间的偏差）
+  const streetAndSuburb = cleanAddress.replace(/\bvic\b.*$/i, '').replace(/,/g, ' ').replace(/\s+/g, ' ').trim().toUpperCase();
+  if (streetAndSuburb.length >= 6) {
+    const safeWhere = encodeURIComponent(`EZI_ADDRESS LIKE '${streetAndSuburb.replace(/'/g, "''")}%'`);
+    const addrUrls = [
+      `https://services6.arcgis.com/GB33F62nzBNyxwnR/arcgis/rest/services/Vicmap_Address/FeatureServer/0/query?where=${safeWhere}&outFields=EZI_ADDRESS,PARCEL_PFI,PROPERTY_PFI&returnGeometry=true&outSR=4326&resultRecordCount=3&f=json`,
+      `https://services6.arcgis.com/GB33F62nzBNyxwnR/arcgis/rest/services/Vicmap_Parcel/FeatureServer/0/query?where=${safeWhere}&outFields=PARCEL_SPI,PARCEL_PFI&returnGeometry=true&outSR=4326&resultRecordCount=3&f=json`
+    ];
+
+    for (const aUrl of addrUrls) {
+      try {
+        const resp = await fetch(aUrl, { signal });
+        if (!resp.ok) continue;
+        const data = await resp.json();
+        const feat = data?.features?.[0];
+        if (!feat) continue;
+
+        // 若直接返回了地籍多边形，直接测算面积
+        if (feat.geometry?.rings) {
+          const area = computePolygonAreaSqm(feat.geometry.rings);
+          if (area && area >= 50) {
+            return { landSqm: area, parcelSpi: feat.attributes?.PARCEL_SPI || '', source: 'Vicmap 官方门牌地籍精确测算' };
+          }
+        }
+        // 若返回了门牌精确坐标或 PARCEL_PFI，用精确屋顶坐标查 Parcel 多边形
+        const pfi = feat.attributes?.PARCEL_PFI;
+        if (pfi) {
+          const pfiUrl = `https://services6.arcgis.com/GB33F62nzBNyxwnR/arcgis/rest/services/Vicmap_Parcel/FeatureServer/0/query?where=PARCEL_PFI='${encodeURIComponent(pfi)}'&outFields=PARCEL_SPI,PARCEL_PFI&returnGeometry=true&outSR=4326&f=json`;
+          const pResp = await fetch(pfiUrl, { signal });
+          if (pResp.ok) {
+            const pData = await pResp.json();
+            const pRings = pData?.features?.[0]?.geometry?.rings;
+            const area = computePolygonAreaSqm(pRings);
+            if (area && area >= 50) {
+              return { landSqm: area, parcelSpi: pData.features[0]?.attributes?.PARCEL_SPI || '', source: 'Vicmap 官方门牌地籍精确测算' };
+            }
+          }
+        }
+        if (typeof feat.geometry?.x === 'number' && typeof feat.geometry?.y === 'number') {
+          lat = feat.geometry.y;
+          lng = feat.geometry.x;
+        }
+      } catch (e) {}
+    }
+  }
+
+  // Step 2B: 使用坐标 + 25米空间缓冲区查询最近的住宅地籍多边形（跳过道路用地）
   if (typeof lat !== 'number' || typeof lng !== 'number' || isNaN(lat) || isNaN(lng)) return null;
 
   const geom = encodeURIComponent(`${lng},${lat}`);
   const parcelEndpoints = [
-    `https://services6.arcgis.com/GB33F62nzBNyxwnR/arcgis/rest/services/Vicmap_Parcel/FeatureServer/0/query?geometry=${geom}&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=PARCEL_SPI,PARCEL_PFI&returnGeometry=true&outSR=4326&f=json`,
-    `https://plan-gis.mapshare.vic.gov.au/arcgis/rest/services/Basemap/Vicmap_Property/MapServer/0/query?geometry=${geom}&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=PARCEL_SPI&returnGeometry=true&outSR=4326&f=json`
+    `https://services6.arcgis.com/GB33F62nzBNyxwnR/arcgis/rest/services/Vicmap_Parcel/FeatureServer/0/query?geometry=${geom}&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&distance=25&units=esriSRUnit_Meter&outFields=PARCEL_SPI,PARCEL_PFI,PARCEL_DESC_TYPE&returnGeometry=true&outSR=4326&f=json`,
+    `https://plan-gis.mapshare.vic.gov.au/arcgis/rest/services/Basemap/Vicmap_Property/MapServer/0/query?geometry=${geom}&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&distance=25&units=esriSRUnit_Meter&outFields=PARCEL_SPI&returnGeometry=true&outSR=4326&f=json`
   ];
 
   for (const url of parcelEndpoints) {
@@ -142,15 +189,21 @@ async function queryVicmapParcelAreaByCoords(lat, lng, signal) {
       const features = data?.features;
       if (!Array.isArray(features) || features.length === 0) continue;
 
-      const areas = features
-        .map(f => computePolygonAreaSqm(f?.geometry?.rings))
-        .filter(a => typeof a === 'number' && a >= 50)
-        .sort((a, b) => a - b);
+      // 过滤掉道路地籍，保留典型住宅地块（120㎡ - 10,000㎡）
+      const validAreas = features
+        .filter(f => !String(f?.attributes?.PARCEL_DESC_TYPE || '').toLowerCase().includes('road'))
+        .map(f => ({
+          area: computePolygonAreaSqm(f?.geometry?.rings),
+          spi: f?.attributes?.PARCEL_SPI || ''
+        }))
+        .filter(item => typeof item.area === 'number' && item.area >= 120 && item.area <= 15000)
+        .sort((a, b) => a.area - b.area);
 
-      if (areas.length > 0) {
+      if (validAreas.length > 0) {
         return {
-          landSqm: areas[0],
-          parcelSpi: features[0]?.attributes?.PARCEL_SPI || ''
+          landSqm: validAreas[0].area,
+          parcelSpi: validAreas[0].spi,
+          source: 'Vicmap 官方地籍边界测算'
         };
       }
     } catch (e) {}
@@ -362,6 +415,76 @@ async function queryVicCsaCrimeStats(suburbName, lgaName, postcode, signal) {
   }
 }
 
+// 6. 维州土地估价局 Valuer-General Victoria (VGV) DataVic 官方近十年独立屋中位价查询（免注册公开数据集）
+async function queryVicVgv10YearStats(suburbName, signal) {
+  const cleanSuburb = (suburbName || '').trim().toUpperCase();
+  if (!cleanSuburb || cleanSuburb.length < 3) return null;
+
+  try {
+    const pkgResp = await fetch(
+      'https://discover.data.vic.gov.au/api/3/action/package_search?q=valuer+general+victoria+property+sales+median+house&rows=6',
+      { signal }
+    );
+    if (!pkgResp.ok) return null;
+    const pkgJson = await pkgResp.json();
+    const results = pkgJson?.result?.results || [];
+
+    let resourceId = null;
+    let datasetTitle = '';
+    for (const pkg of results) {
+      const resources = pkg?.resources || [];
+      const activeRes = resources.find(r => r && r.datastore_active && r.id);
+      if (activeRes) {
+        resourceId = activeRes.id;
+        datasetTitle = pkg.title || 'Valuer-General Victoria Property Sales';
+        break;
+      }
+    }
+    if (!resourceId) return null;
+
+    const dsResp = await fetch(
+      `https://discover.data.vic.gov.au/api/3/action/datastore_search?resource_id=${encodeURIComponent(resourceId)}&q=${encodeURIComponent(cleanSuburb)}&limit=50`,
+      { signal }
+    );
+    if (!dsResp.ok) return null;
+    const dsJson = await dsResp.json();
+    const records = dsJson?.result?.records || [];
+    if (records.length === 0) return null;
+
+    // 精确匹配 Locality / Suburb 列等于目标 Suburb 的记录
+    const matchedRec = records.find(rec => {
+      const loc = String(rec.Locality || rec.LOCALITY || rec.Suburb || rec.SUBURB || '').trim().toUpperCase();
+      return loc === cleanSuburb;
+    });
+    if (!matchedRec) return null;
+
+    // 提取 2016 - 2026 各年份官方中位价列
+    const years = ['2016', '2017', '2018', '2019', '2020', '2021', '2022', '2023', '2024', '2025', '2026'];
+    const series = [];
+    for (const yr of years) {
+      const rawVal = matchedRec[yr] || matchedRec[`Median_${yr}`] || matchedRec[`${yr}_Median`];
+      const numVal = parseFloat(String(rawVal || '').replace(/[^0-9.]/g, ''));
+      if (!isNaN(numVal) && numVal > 100000) {
+        series.push({
+          year: yr,
+          median: Math.round(numVal),
+          volume: parseInt(matchedRec[`Sales_${yr}`] || matchedRec[`Count_${yr}`] || '0', 10) || 0
+        });
+      }
+    }
+
+    if (series.length >= 5) {
+      return {
+        series,
+        source: `维州土地估价局 (${datasetTitle})`
+      };
+    }
+    return null;
+  } catch (e) {
+    return null;
+  }
+}
+
 export default async function handler(req, res) {
   try {
     const origin = req.headers.origin;
@@ -518,12 +641,13 @@ export default async function handler(req, res) {
         : cleanAddress.replace(/\bvic\b.*$/i, '').trim();
       const parsedPcGuess = (cleanAddress.match(/\b3\d{3}\b/)?.[0]) || '';
 
-      // 5 路免注册实时官方数据（规划+地籍+学区+周边测距+DataVic犯罪统计）+ AI 区域统计并行拉取
+      // 6 路免注册实时官方数据（规划+门牌地籍+学区+周边测距+CSA犯罪统计+VGV土地估价局十年统计）+ AI 区域分析并行拉取
       const planningPromise = queryVicmapPlanningByCoords(numLat, numLng, controller.signal);
-      const parcelPromise = queryVicmapParcelAreaByCoords(numLat, numLng, controller.signal);
+      const parcelPromise = queryVicmapParcelArea(cleanAddress, numLat, numLng, controller.signal);
       const schoolsPromise = queryVicSchoolZonesByCoords(numLat, numLng, controller.signal);
       const poisPromise = queryRealNearbyPoisByCoords(numLat, numLng, controller.signal);
       const csaCrimePromise = queryVicCsaCrimeStats(parsedSuburbGuess, '', parsedPcGuess, controller.signal);
+      const vgv10yPromise = queryVicVgv10YearStats(parsedSuburbGuess, controller.signal);
 
       const aiPromise = (async () => {
         if (!GEMINI_KEY) return null;
@@ -639,12 +763,14 @@ export default async function handler(req, res) {
       })();
 
       let csaLiveStats = null;
-      [vicPlanning, vicParcel, vicSchools, realPois, csaLiveStats, geminiData] = await Promise.all([
+      let vgvLive10y = null;
+      [vicPlanning, vicParcel, vicSchools, realPois, csaLiveStats, vgvLive10y, geminiData] = await Promise.all([
         planningPromise,
         parcelPromise,
         schoolsPromise,
         poisPromise,
         csaCrimePromise,
+        vgv10yPromise,
         aiPromise
       ]);
     } finally {
@@ -718,6 +844,12 @@ export default async function handler(req, res) {
       merged.crime = baseCrime;
     } else if (merged.crime && merged.crime.note && !merged.crime.note.includes(todayStr)) {
       merged.crime.note = `【核验日期：${todayStr}】${merged.crime.note}`;
+    }
+
+    // 6. 优先覆盖：维州土地估价局 (VGV) 官方十年中位价统计
+    if (vgvLive10y && Array.isArray(vgvLive10y.series) && vgvLive10y.series.length >= 5) {
+      merged.areaStats10y = vgvLive10y.series;
+      merged.areaStatsOfficialSource = vgvLive10y.source;
     }
 
     // 估价保持现有方式

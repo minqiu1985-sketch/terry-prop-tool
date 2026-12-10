@@ -1956,6 +1956,7 @@
 
         if (Array.isArray(liveData.areaStats10y) && liveData.areaStats10y.length > 0) {
           currentAnalysis.market.areaStats10y = liveData.areaStats10y;
+          currentAnalysis.market.areaStatsOfficialSource = liveData.areaStatsOfficialSource || '';
         }
         const liveHasValidAvm = Array.isArray(liveData.valuations) &&
           liveData.valuations.some(v => v && typeof v.mid === 'number' && v.mid > 100000);
@@ -2511,7 +2512,10 @@
       const domainLookupUrl = `https://www.domain.com.au/suburb-profile/${r.suburb.toLowerCase().replace(/\s+/g, '-')}-vic-${r.postcode}`;
       const propComLookupUrl = `https://www.property.com.au/vic/${suburbSlug}/`;
 
-      document.getElementById('sales-subtitle-addr').textContent = `${r.suburb} VIC ${r.postcode} 近十年独立屋中位价与年成交量统计`;
+      const vgvLabel = mk.areaStatsOfficialSource
+        ? ` · 数据源：${mk.areaStatsOfficialSource}`
+        : ' · 区域历史大盘参考（点击下方官方链接核验实时挂牌统计）';
+      document.getElementById('sales-subtitle-addr').textContent = `${r.suburb} VIC ${r.postcode} 近十年独立屋中位价走势${vgvLabel}`;
 
       const salesBadge = document.getElementById('sales-growth-badge');
       salesBadge.className = 'px-2.5 py-1 rounded-xl text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200 shrink-0';
@@ -2547,7 +2551,7 @@
             <span class="px-2 py-0.5 rounded text-[10px] font-semibold ${prevYearObj ? (yoyPositive ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700') : 'bg-slate-100 text-slate-600'}">
               同比 ${yoyText}
             </span>
-            <span class="text-slate-600 text-[11px] text-right">成交 <strong>${row.volume}</strong> 套</span>
+            <span class="text-slate-600 text-[11px] text-right">${row.volume > 0 ? '成交 <strong>' + row.volume + '</strong> 套' : 'VGV 官方中位价'}</span>
           </div>
         `;
       }).join('');
