@@ -1581,7 +1581,7 @@
     }
 
     function normalizeVicAddress(rawInput, matchedTown = null) {
-      let cleaned = rawInput.trim().replace(/\s+/g, ' ');
+      let cleaned = rawInput.replace(/，/g, ',').trim().replace(/\s+/g, ' ');
       const town = matchedTown || matchTownFromText(cleaned);
 
       if (town) {
@@ -1956,16 +1956,34 @@
         if (Array.isArray(liveData.areaStats10y) && liveData.areaStats10y.length > 0) {
           currentAnalysis.market.areaStats10y = liveData.areaStats10y;
         }
+        const liveHasValidAvm = Array.isArray(liveData.valuations) &&
+          liveData.valuations.some(v => v && typeof v.mid === 'number' && v.mid > 100000);
+        const keepExistingVerified = Boolean(currentAnalysis.market.isVerifiedRecord) && !liveHasValidAvm;
+
         currentAnalysis.market = {
           ...currentAnalysis.market,
-          specs: liveData.specs || currentAnalysis.market.specs,
-          landSqm: liveData.landSqm || currentAnalysis.market.landSqm,
-          avmLow: liveData.avmLow !== undefined ? liveData.avmLow : currentAnalysis.market.avmLow,
-          avmMid: liveData.avmMid !== undefined ? liveData.avmMid : currentAnalysis.market.avmMid,
-          avmHigh: liveData.avmHigh !== undefined ? liveData.avmHigh : currentAnalysis.market.avmHigh,
-          weeklyRent: liveData.weeklyRent || currentAnalysis.market.weeklyRent,
-          valuations: Array.isArray(liveData.valuations) ? liveData.valuations : currentAnalysis.market.valuations,
-          isVerifiedRecord: true
+          specs: keepExistingVerified
+            ? currentAnalysis.market.specs
+            : ((liveData.specs && !liveData.specs.includes('请核对')) ? liveData.specs : currentAnalysis.market.specs),
+          landSqm: keepExistingVerified
+            ? currentAnalysis.market.landSqm
+            : (liveData.landSqm || currentAnalysis.market.landSqm),
+          avmLow: keepExistingVerified
+            ? currentAnalysis.market.avmLow
+            : (liveHasValidAvm ? liveData.avmLow : null),
+          avmMid: keepExistingVerified
+            ? currentAnalysis.market.avmMid
+            : (liveHasValidAvm ? liveData.avmMid : null),
+          avmHigh: keepExistingVerified
+            ? currentAnalysis.market.avmHigh
+            : (liveHasValidAvm ? liveData.avmHigh : null),
+          weeklyRent: keepExistingVerified
+            ? currentAnalysis.market.weeklyRent
+            : (liveData.weeklyRent || currentAnalysis.market.weeklyRent),
+          valuations: keepExistingVerified
+            ? currentAnalysis.market.valuations
+            : (liveHasValidAvm ? liveData.valuations : []),
+          isVerifiedRecord: keepExistingVerified || liveHasValidAvm
         };
 
         renderReportUI(currentAnalysis);
