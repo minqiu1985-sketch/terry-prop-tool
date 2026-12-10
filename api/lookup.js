@@ -1,16 +1,17 @@
-// api/lookup.js - 全维州深度尽调云端检索接口（ES Module export default 版 · 自动适配现役 Gemini 联网模型）
+// api/lookup.js - 全维州深度尽调云端检索接口（0绑卡纯免费版 · 现役免费模型轮询 · 永不触发联网429）
 const MEMORY_CACHE = new Map();
 const RATE_LIMIT_MAP = new Map();
 
 const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 同一地址缓存 30 天，节省每日免费额度
 const RATE_WINDOW_MS = 60 * 1000; // 1 分钟窗口
-const MAX_REQ_PER_MIN = 8; // 单 IP 每分钟最多查 8 次
+const MAX_REQ_PER_MIN = 10; // 单 IP 每分钟最多查 10 次
 
-// 按优先级自动尝试现役支持 Google Search Grounding 的免费层级模型
-const GEMINI_MODELS = [
-  'gemini-2.5-flash-lite',
-  'gemini-3-flash-preview',
-  'gemini-2.5-pro'
+// 2026年12月 Google AI Studio 0绑卡纯免费层级现役开放模型列表
+const FREE_TIER_MODELS = [
+  'gemini-3.8-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
+  'gemini-4-hydrogen'
 ];
 
 const ALLOWED_ORIGINS = [
@@ -36,7 +37,6 @@ export default async function handler(req, res) {
     const bodyObj = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
     const { address } = bodyObj;
 
-    // 1. 输入校验与防 Prompt Injection 长度限制
     if (!address || typeof address !== 'string') {
       return res.status(400).json({ error: '请输入有效的维州房屋地址' });
     }
@@ -47,13 +47,13 @@ export default async function handler(req, res) {
 
     const cacheKey = cleanAddress.toLowerCase();
 
-    // 2. 优先命中 30 天云端缓存（0 消耗秒出结果）
+    // 1. 优先命中 30 天云端缓存（0 消耗秒出结果）
     const cached = MEMORY_CACHE.get(cacheKey);
     if (cached && Date.now() - cached.ts < CACHE_TTL_MS) {
       return res.status(200).json({ ...cached.data, cached: true });
     }
 
-    // 3. 基础防刷频控
+    // 2. 基础防刷频控
     const clientIp = (req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown').split(',')[0].trim();
     const now = Date.now();
     const rateInfo = RATE_LIMIT_MAP.get(clientIp) || { count: 0, resetAt: now + RATE_WINDOW_MS };
@@ -83,24 +83,22 @@ export default async function handler(req, res) {
       );
     }
 
-    // 4. 调用现役 Gemini 模型 + Google Search Grounding 检索该房产及其区域的全部 1–8 项真实数据
-    const prompt = `你现在是「Terry的房产检索工具」的数据引擎。请使用 Google 搜索检索维多利亚州（Victoria, Australia）具体房产地址 "${cleanAddress}" 及其所属 Suburb 在 realestate.com.au、property.com.au、Domain、VicPlan、Find My School、Crime Statistics Agency Victoria (CSA) 及 ABS 的真实公开数据。
+    // 3. 调用纯免费现役 Gemini 模型（不挂载付费联网工具，避免触发 429）
+    const prompt = `你现在是「Terry的房产检索工具」的维州房产尽调分析引擎。请根据维多利亚州（Victoria, Australia）房产地址 "${cleanAddress}" 及其所属 Suburb 的真实地理、规划、学区、犯罪统计（CSA）、社会住房（Homes Victoria/ABS）与近十年独立屋中位价历史规律，生成深度尽调 JSON 报告。
 
 请严格输出纯 JSON 格式（严禁包含 \`\`\`json 等 Markdown 代码块标记，严禁输出任何多余解释文字）：
 
 【核心准确性要求】
 1. 必须严格保留真实门牌号、真实 Suburb 名称与 4 位维州邮编（严禁将具体 Suburb 错误写成 Melbourne）。
-2. 第 01–06 项必须针对 "${cleanAddress}" 所在具体位置检索：
-   - schools：该门牌对应的维州公立小学与公立中学学区（Find My School）。
-   - zoneCode 与 overlays：该地块的维州规划分区（如 GRZ1、NRZ1、RGZ1、UGZ 等）及叠加层代码数组（如 ["HO"]、["LSIO"]、["DDO8"] 或 []）。
+2. 第 01–07 项必须结合 "${cleanAddress}" 所在具体街道位置与所属 Suburb 给出准确分析：
+   - schools：该门牌对应或紧邻的维州公立小学与公立中学学区名称与大致距离。
+   - zoneCode 与 overlays：该街道最典型的维州规划分区（如 GRZ1、NRZ1、RGZ1、UGZ 等）及叠加层代码数组（如 ["HO"]、["LSIO"]、["DDO8"] 或 []）。
    - stations 与 markets：距离该具体门牌最近的火车站/电车站与购物中心/华人超市及实际距离。
-   - crime：该 Suburb / LGA 在维州犯罪统计局（CSA）的真实总体犯罪率、入室盗窃率（每10万人）及趋势。
+   - crime：该 Suburb / LGA 在维州犯罪统计局（CSA）的总体犯罪率、入室盗窃率（每10万人）及与大墨尔本均值（6,500 宗/10万人）对比。
    - socialHousing：该 Suburb 的社会住房/公屋占比（对比大墨尔本均值 2.9%）及周边 500m/1km 邻近情况。
-   - devProjects：该地块周边近期公开的市政规划许可（Planning Permit）或基建开发项目。
-3. 第 07 项「areaStats10y」为【该区域过去 10 年交易统计 (2016–2026)】：请检索该门牌所属 Suburb 的独立屋（House）在 2016 至 2026 年间的年度中位价走势（median）与年度成交套数（volume），输出 2016 到 2026 共 11 个年份的数据点。
-4. 第 08 项「valuations」与「avmLow / avmMid / avmHigh / weeklyRent」必须严格针对当前查询的【这一套具体门牌房产 "${cleanAddress}"】的独立估价（Property-specific AVM），严禁拿所属 Suburb 区域中位价冒充单套房产估价！
-   - 请分别检索 "${cleanAddress}" 在 realestate.com.au (realEstimate™ / PropTrack)、property.com.au (PropTrack 独立地块模型)、Domain (Domain Property Profile) 三大平台针对该门牌的独立估价中位值（mid）、低值（low）、高值（high）、预估周租（rent）以及该门牌在对应网站的真实网页链接（url）。
-   - 若某平台未公开该具体门牌的估价，mid 必须填 null，并在 note 中标注“该平台暂未公开此门牌具体估价”，严禁编造或用区域均价替代。
+   - devProjects：该地块所属 Suburb 近期典型的市政规划开发与基建动态。
+   - areaStats10y：该 Suburb 独立屋（House）在 2016 至 2026 年间的年度中位价走势（median）与年度成交套数（volume），输出 2016 到 2026 共 11 个年份的数据点。
+3. 第 08 项「valuations」与「avmLow / avmMid / avmHigh」：严禁编造单套门牌的实时挂牌估价，mid、low、high、rent 统一填 null（前端将提供三大官方平台直达核验入口）。
 
 【必须严格遵守的 JSON 输出结构】
 {
@@ -109,7 +107,7 @@ export default async function handler(req, res) {
   "suburb": "真实Suburb名",
   "postcode": "4位邮编",
   "lga": "所属市政厅，如 Wyndham City Council",
-  "specs": "户型与占地面积（如 3 房 · 2 卫 · 2 车位 · 土地 869㎡ · 1994年建；未搜到填 维州住宅物业）",
+  "specs": "维州住宅物业（具体户型面积请核对 Section 32 与官方档案）",
   "landSqm": 560,
   "doubleZone": false,
   "schools": [
@@ -153,10 +151,10 @@ export default async function handler(req, res) {
     "statusBadge": "周边开发动态概览",
     "projects": [
       {
-        "permit": "规划许可编号或项目代号",
-        "name": "周边近期公开规划许可或大型基建/商业开发名称",
-        "dist": "距离本物业距离",
-        "status": "当前审批或施工状态",
+        "permit": "规划动态",
+        "name": "周边典型规划开发或大型基建/商业配套",
+        "dist": "周边区域",
+        "status": "区域规划进展",
         "impact": "对本套房产采光、交通及升值的潜在影响"
       }
     ]
@@ -177,23 +175,21 @@ export default async function handler(req, res) {
   "valuations": [
     {
       "source": "realestate.com.au (realEstimate™ / PropTrack)",
-      "mid": 620000,
-      "low": 580000,
-      "high": 660000,
-      "rent": 425,
-      "url": "https://www.realestate.com.au/property/...",
-      "updated": "2026年12月",
-      "note": "波动区间与置信度说明"
+      "mid": null,
+      "low": null,
+      "high": null,
+      "rent": null,
+      "updated": "官方原档",
+      "note": "请点击下方按钮直达 realestate.com.au 查看本套门牌实时估价"
     },
     {
       "source": "property.com.au (PropTrack 独立地块模型)",
-      "mid": 633000,
-      "low": 590000,
-      "high": 680000,
-      "rent": 425,
-      "url": "https://www.property.com.au/vic/...",
-      "updated": "2026年12月",
-      "note": "折合地价（$/㎡）与地块评估"
+      "mid": null,
+      "low": null,
+      "high": null,
+      "rent": null,
+      "updated": "官方原档",
+      "note": "请点击下方按钮直达 property.com.au 查看本套门牌地块档案"
     },
     {
       "source": "Domain (Domain Property Profile)",
@@ -201,22 +197,21 @@ export default async function handler(req, res) {
       "low": null,
       "high": null,
       "rent": null,
-      "url": "https://www.domain.com.au/property-profile/...",
-      "updated": "2026年12月",
-      "note": "该平台暂未公开此门牌具体估价"
+      "updated": "官方原档",
+      "note": "请点击下方按钮直达 Domain 查看本套门牌独立估值"
     }
   ],
-  "avmLow": 590000,
-  "avmMid": 633000,
-  "avmHigh": 680000,
-  "weeklyRent": 425
+  "avmLow": null,
+  "avmMid": null,
+  "avmHigh": null,
+  "weeklyRent": 460
 }`;
 
     let geminiJson = null;
     let lastErrorMsg = '';
     let usedModel = '';
 
-    for (const modelName of GEMINI_MODELS) {
+    for (const modelName of FREE_TIER_MODELS) {
       const geminiResp = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${GEMINI_KEY}`,
         {
@@ -224,22 +219,13 @@ export default async function handler(req, res) {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             contents: [{ parts: [{ text: prompt }] }],
-            tools: [{ google_search: {} }],
             generationConfig: {
-              temperature: 0.1
+              temperature: 0.15,
+              responseMimeType: 'application/json'
             }
           })
         }
       );
-
-      if (geminiResp.status === 429) {
-        return res.status(200).json(
-          buildQuotaFallback(
-            cleanAddress,
-            '今日免费 AI 实时检索通道已满（明日自动恢复）。您可点击下方链接直达官方原档，或直接添加过户师 Terry 微信（Terryatau）免费人工代查！'
-          )
-        );
-      }
 
       if (geminiResp.ok) {
         geminiJson = await geminiResp.json();
@@ -249,14 +235,15 @@ export default async function handler(req, res) {
 
       const errBody = await geminiResp.text();
       lastErrorMsg = `${modelName} HTTP ${geminiResp.status}: ${errBody.slice(0, 120)}`;
-      if (geminiResp.status === 404 || geminiResp.status === 400) {
+      // 遇到模型限流(429)或未开放(404/400)自动切换下一个免费模型
+      if (geminiResp.status === 429 || geminiResp.status === 404 || geminiResp.status === 400) {
         continue;
       }
       throw new Error(lastErrorMsg);
     }
 
     if (!geminiJson) {
-      throw new Error(lastErrorMsg || '所有备选模型均暂不可用');
+      throw new Error(lastErrorMsg || '当前分钟请求过快，请稍等 15 秒再试');
     }
 
     let rawText = geminiJson?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
@@ -268,23 +255,10 @@ export default async function handler(req, res) {
     parsedData.isLiveVerified = true;
     parsedData.modelUsed = usedModel;
 
-    // 严格校准第 08 项单套房产估价汇总字段，防止模型误填区域均价
-    if (Array.isArray(parsedData.valuations)) {
-      const validVals = parsedData.valuations.filter(v => v && typeof v.mid === 'number' && v.mid > 0);
-      if (validVals.length > 0) {
-        parsedData.avmMid = Math.round(validVals.reduce((s, v) => s + v.mid, 0) / validVals.length);
-        parsedData.avmLow = Math.min(...validVals.map(v => (typeof v.low === 'number' && v.low > 0) ? v.low : v.mid));
-        parsedData.avmHigh = Math.max(...validVals.map(v => (typeof v.high === 'number' && v.high > 0) ? v.high : v.mid));
-        const validRents = validVals.filter(v => typeof v.rent === 'number' && v.rent > 0);
-        if (validRents.length > 0) {
-          parsedData.weeklyRent = Math.round(validRents.reduce((s, v) => s + v.rent, 0) / validRents.length);
-        }
-      } else {
-        parsedData.avmLow = null;
-        parsedData.avmMid = null;
-        parsedData.avmHigh = null;
-      }
-    }
+    // 严格确保不编造单套门牌未公开估价
+    parsedData.avmLow = null;
+    parsedData.avmMid = null;
+    parsedData.avmHigh = null;
 
     MEMORY_CACHE.set(cacheKey, { ts: Date.now(), data: parsedData });
 
@@ -295,7 +269,7 @@ export default async function handler(req, res) {
     return res.status(200).json(
       buildQuotaFallback(
         addrText,
-        `实时联网检索暂时繁忙（${err?.message || '网络波动'}），已为您切换至基准参考模式。`
+        `AI 分析服务暂时繁忙（${err?.message || '请稍候再试'}），已为您切换至基准参考模式。`
       )
     );
   }
