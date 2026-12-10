@@ -2533,18 +2533,15 @@
         `;
       }).join('');
 
-      // 关键年份统计明细（2016、2018、2020、2022、2024、2026）
-      const keyYears = ['2016', '2018', '2020', '2022', '2024', '2026'];
-      const keyRows = areaSeries.filter(item => keyYears.includes(item.year));
-      const keyRowsHtml = keyRows.map((row, idx) => {
-        const fullIdx = areaSeries.findIndex(x => x.year === row.year);
-        const prevYearObj = fullIdx > 0 ? areaSeries[fullIdx - 1] : null;
+      // 逐年交易统计明细（2016–2026 全部 11 个年份逐年完整展示）
+      const keyRowsHtml = areaSeries.map((row, idx) => {
+        const prevYearObj = idx > 0 ? areaSeries[idx - 1] : null;
         const yoyText = prevYearObj
           ? `${row.median >= prevYearObj.median ? '+' : ''}${(((row.median - prevYearObj.median) / prevYearObj.median) * 100).toFixed(1)}%`
           : '基准起始';
         const yoyPositive = prevYearObj ? row.median >= prevYearObj.median : true;
         return `
-          <div class="px-3 py-2 flex items-center justify-between gap-2 text-xs ${idx === keyRows.length - 1 ? 'bg-blue-50/40 font-semibold' : 'bg-white'}">
+          <div class="px-3 py-2 flex items-center justify-between gap-2 text-xs ${idx === areaSeries.length - 1 ? 'bg-blue-50/40 font-semibold' : 'bg-white'}">
             <span class="font-bold text-slate-800 w-14">${row.year} 年</span>
             <span class="font-bold text-slate-900">$${row.median.toLocaleString()}</span>
             <span class="px-2 py-0.5 rounded text-[10px] font-semibold ${prevYearObj ? (yoyPositive ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700') : 'bg-slate-100 text-slate-600'}">
@@ -2589,7 +2586,7 @@
         <!-- 紧凑关键年份交易统计明细列表 -->
         <div class="border border-slate-200 rounded-xl overflow-hidden">
           <div class="px-3 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-[11px] font-bold text-slate-600">
-            <span>关键年份区域交易统计明细 (2016–2026)</span>
+            <span>逐年区域交易统计明细 (2016–2026 全年序列)</span>
             <span>数据口径：Suburb 独立屋大盘</span>
           </div>
           <div class="divide-y divide-slate-100">
@@ -2622,16 +2619,15 @@
         ? `https://www.realestate.com.au/property/${reaExactSlug}/`
         : `https://www.realestate.com.au/vic/${suburbSlug}/`;
 
-      // 2. property.com.au: https://www.property.com.au/vic/{suburb}-{postcode}/{street-abbr-without-num}/{num}/
+      // 2. property.com.au: 单套门牌 URL 必须带内部 PID，否则会 404；指向街道门牌总览页 `/vic/{suburb}-{postcode}/{street-abbr}/` 可直接点选该门牌估值
       let propComPropertyUrl = `https://www.property.com.au/vic/${suburbSlug}/`;
-      if (hasStreetNum && abbrStreetSlug) {
+      if (abbrStreetSlug) {
         const numMatch = abbrStreetPart.match(/^([0-9a-zA-Z\/\-]+)\s+(.+)$/);
-        if (numMatch) {
-          const propNumSlug = numMatch[1].toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-          const propRoadSlug = numMatch[2].toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-          propComPropertyUrl = `https://www.property.com.au/vic/${suburbSlug}/${propRoadSlug}/${propNumSlug}/`;
-        } else {
-          propComPropertyUrl = `https://www.property.com.au/vic/${suburbSlug}/${abbrStreetSlug}/`;
+        const propRoadSlug = numMatch
+          ? numMatch[2].toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+          : abbrStreetSlug;
+        if (propRoadSlug) {
+          propComPropertyUrl = `https://www.property.com.au/vic/${suburbSlug}/${propRoadSlug}/`;
         }
       }
 

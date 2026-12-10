@@ -452,7 +452,7 @@ export default async function handler(req, res) {
             low: 590000,
             high: 680000,
             rent: 425,
-            url: 'https://www.property.com.au/vic/wyndham-vale-3024/8-bligh-pl/',
+            url: 'https://www.property.com.au/vic/wyndham-vale-3024/bligh-pl/',
             updated: todayStr,
             note: '折合土地单价约 $728/㎡（869㎡ 大占地显著高于本区 3 房均值）'
           },
