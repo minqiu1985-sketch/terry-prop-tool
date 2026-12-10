@@ -382,8 +382,7 @@ export default async function handler(req, res) {
     if (!address || typeof address !== 'string') {
       return res.status(400).json({ error: '请输入有效的维州房屋地址' });
     }
-    const cleanAddress = address.replace(/，/g, ',').replace(/[
-	`]/g, ' ').replace(/\s+/g, ' ').trim();
+    const cleanAddress = address.replace(/，/g, ',').replace(/[\r\n\t`]/g, ' ').replace(/\s+/g, ' ').trim();
     if (cleanAddress.length < 4 || cleanAddress.length > 100) {
       return res.status(400).json({ error: '地址长度需在 4 至 100 个字符之间' });
     }
