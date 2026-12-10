@@ -11,6 +11,775 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
   <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Inter"', '"Noto Sans SC"', 'system-ui', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #f8fafc;
+      color: #0f172a;
+      -webkit-font-smoothing: antialiased;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+    /* Google Maps 与空间雷达容器稳定高度 */
+    .map-viewport-box {
+      position: relative;
+      width: 100%;
+      height: 500px;
+      min-height: 440px;
+      background-color: #e2e8f0;
+      overflow: hidden;
+    }
+    .gmap-iframe {
+      width: 100%;
+      height: 100%;
+      border: 0;
+      display: block;
+    }
+    @keyframes pulseRing {
+      0% { transform: scale(0.85); opacity: 0.75; }
+      70% { transform: scale(1.65); opacity: 0; }
+      100% { transform: scale(1.65); opacity: 0; }
+    }
+    .pulse-ring {
+      transform-origin: center;
+      animation: pulseRing 2.2s infinite ease-out;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- 顶部导航栏 -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-40">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      <!-- 品牌 Logo -->
+      <div class="flex items-center gap-2.5 shrink-0 cursor-pointer" onclick="resetToEmptyState()">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 flex items-center justify-center text-white shadow-sm">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="font-bold text-base sm:text-lg tracking-tight text-slate-900">Terry的房产检索工具</span>
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+              全维州尽调版 · 零虚构直连
+            </span>
+          </div>
+          <p class="text-[11px] text-slate-500 hidden lg:block">全维州 79 个 LGA · 精确门牌/Suburb 匹配 · 9大维度深度尽调与投资测算</p>
+        </div>
+      </div>
+
+      <!-- 右侧状态与功能按钮 -->
+      <div class="flex items-center gap-2">
+        <button onclick="copyTerryWeChat()" class="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition">
+          <span>💬 过户咨询微信：Terryatau</span>
+        </button>
+
+        <button onclick="openChecklistModal()" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+          <svg class="w-4 h-4 text-blue-600 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+          </svg>
+          <span class="hidden sm:inline">Section 32 核查单</span>
+          <span id="checklist-badge" class="px-1.5 py-0.2 bg-blue-600 text-white rounded-full text-[11px]">0/6</span>
+        </button>
+
+        <button id="header-share-btn" onclick="copyWeChatSummary()" class="hidden inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
+          </svg>
+          <span class="hidden sm:inline">复制微信报告</span>
+          <span class="sm:hidden">分享</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 全维州地址搜索区（纯净状态，无默认预填） -->
+  <section class="bg-gradient-to-b from-slate-900 via-slate-800 to-slate-900 text-white py-7 px-4 sm:px-6 lg:px-8">
+    <div class="max-w-5xl mx-auto">
+      <div class="text-center mb-5">
+        <h1 class="text-xl sm:text-2xl font-bold tracking-tight">输入房屋地址，即可生成深度查询报告</h1>
+      </div>
+
+      <!-- 搜索框容器 -->
+      <div class="relative max-w-3xl mx-auto" id="search-box-container">
+        <div class="flex items-center bg-white rounded-2xl shadow-xl p-1.5 ring-2 ring-transparent focus-within:ring-blue-500 transition">
+          <div class="pl-3 pr-2 text-slate-400">
+            <svg id="search-icon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+            <svg id="search-spinner" class="hidden w-5 h-5 text-blue-600 animate-spin" fill="none" viewBox="0 0 24 24">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+            </svg>
+          </div>
+          <input
+            id="address-input"
+            type="text"
+            autocomplete="off"
+            placeholder="请输入维州任意街道门牌地址、Suburb 或 3xxx 邮编..."
+            class="w-full py-2 px-1 text-slate-900 text-sm sm:text-base placeholder-slate-400 focus:outline-none"
+            oninput="handleAddressInput(this.value)"
+            onkeydown="if(event.key==='Enter'){ event.preventDefault(); triggerDirectSearch(); }"
+            onfocus="showDropdownIfHasItems()"
+          />
+          <button onclick="clearSearchInput()" id="clear-btn" class="hidden p-1.5 text-slate-400 hover:text-slate-600" title="清空">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+          <button onclick="triggerDirectSearch()" class="ml-1 px-4 sm:px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold rounded-xl shrink-0 transition">
+            全州检索
+          </button>
+        </div>
+
+        <!-- 自动补全下拉列表 -->
+        <div id="autocomplete-dropdown" class="hidden absolute left-0 right-0 mt-2 bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden z-50 text-slate-800">
+          <div class="px-3.5 py-2 bg-slate-50 border-b border-slate-100 text-[11px] font-semibold text-slate-500 flex justify-between items-center">
+            <span>Victoria 全州地理编码 + 精确 Suburb 核验库</span>
+            <span>点击立即定位并生成报告</span>
+          </div>
+          <ul id="dropdown-list" class="divide-y divide-slate-100 max-h-72 overflow-y-auto"></ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 初始空状态引导屏（无默认查询结果时显示） -->
+  <section id="empty-state-panel" class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+
+    <!-- 空白处过户服务专属提示横幅 -->
+    <div class="bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 rounded-3xl p-5 sm:p-6 text-white shadow-md flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div class="flex items-center gap-3.5 text-center sm:text-left">
+        <div class="w-12 h-12 rounded-2xl bg-white/15 backdrop-blur flex items-center justify-center text-2xl shrink-0 mx-auto sm:mx-0">
+          ⚖️
+        </div>
+        <div>
+          <div class="text-base sm:text-lg font-bold tracking-tight">如果需要过户服务，可以联系 Terry（添加微信：Terryatau）</div>
+          <p class="text-xs sm:text-sm text-blue-100 mt-0.5">提供维州专业房产过户（Conveyancing）、合同及 Section 32 审阅咨询服务</p>
+        </div>
+      </div>
+      <button onclick="copyTerryWeChat()" class="px-4 py-2.5 rounded-xl bg-white text-blue-700 hover:bg-blue-50 font-bold text-xs sm:text-sm shadow-sm shrink-0 transition">
+        📋 复制微信号：Terryatau
+      </button>
+    </div>
+
+    <!-- 9 大尽调维度总览矩阵 -->
+    <div class="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 sm:p-8">
+      <div class="text-center mb-6">
+        <h2 class="text-lg sm:text-xl font-bold text-slate-900">输入房屋地址，即可生成深度查询报告</h2>
+        <p class="text-xs sm:text-sm text-slate-500 max-w-2xl mx-auto mt-1.5">
+          输入维多利亚州任意门牌地址、Suburb 或邮编，同步加载 Google 实景/卫星地图、500m/1km 步行生活圈雷达及以下 9 大核心尽调维度：
+        </p>
+      </div>
+      <!-- 9 大核心尽调维度总览矩阵 -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 text-left">
+        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/70">
+          <div class="flex items-center gap-2 text-xs font-bold text-indigo-700">
+            <span class="px-2 py-0.5 rounded bg-indigo-100">01</span>
+            <span>公校学区匹配 (Catchment)</span>
+          </div>
+          <p class="text-xs text-slate-600 mt-1.5">精准核对小学与中学学区归属、双学区状态与直线距离。</p>
+        </div>
+
+        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/70">
+          <div class="flex items-center gap-2 text-xs font-bold text-amber-700">
+            <span class="px-2 py-0.5 rounded bg-amber-100">02</span>
+            <span>土地规划与风险红线</span>
+          </div>
+          <p class="text-xs text-slate-600 mt-1.5">解析 GRZ/NRZ/RGZ 规划分区及 HO 文物、LSIO 洪水、BMO 山火叠加层。</p>
+        </div>
+
+        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/70">
+          <div class="flex items-center gap-2 text-xs font-bold text-emerald-700">
+            <span class="px-2 py-0.5 rounded bg-emerald-100">03</span>
+            <span>交通与华人生活便利</span>
+          </div>
+          <p class="text-xs text-slate-600 mt-1.5">测算最近火车站、购物中心、华人超市距离及 ABS 社区人口结构。</p>
+        </div>
+
+        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/70">
+          <div class="flex items-center gap-2 text-xs font-bold text-rose-700">
+            <span class="px-2 py-0.5 rounded bg-rose-100">04</span>
+            <span>治安与入室盗窃分析</span>
+          </div>
+          <p class="text-xs text-slate-600 mt-1.5">对比大墨尔本均值，拆解入室盗窃率（Residential Burglary）与安防要点。</p>
+        </div>
+
+        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/70">
+          <div class="flex items-center gap-2 text-xs font-bold text-orange-700">
+            <span class="px-2 py-0.5 rounded bg-orange-100">05</span>
+            <span>附近公屋与社会住房分布</span>
+          </div>
+          <p class="text-xs text-slate-600 mt-1.5">对比社会住房占比（均值 2.9%）及 500m / 1km 步行圈公屋邻近扫描。</p>
+        </div>
+
+        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/70">
+          <div class="flex items-center gap-2 text-xs font-bold text-cyan-700">
+            <span class="px-2 py-0.5 rounded bg-cyan-100">06</span>
+            <span>周边已公开开发项目情况</span>
+          </div>
+          <p class="text-xs text-slate-600 mt-1.5">追踪所在市政厅公开 Planning Permit 批文、施工距离与采光停车影响。</p>
+        </div>
+
+        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/70">
+          <div class="flex items-center gap-2 text-xs font-bold text-blue-700">
+            <span class="px-2 py-0.5 rounded bg-blue-100">07</span>
+            <span>该区域过去 10 年交易统计</span>
+          </div>
+          <p class="text-xs text-slate-600 mt-1.5">统计目标 Suburb 在 2016–2026 年间的年度中位价走势、十年累计涨幅及年均成交量。</p>
+        </div>
+
+        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/70">
+          <div class="flex items-center gap-2 text-xs font-bold text-violet-700">
+            <span class="px-2 py-0.5 rounded bg-violet-100">08</span>
+            <span>市场估价</span>
+          </div>
+          <p class="text-xs text-slate-600 mt-1.5">查询至少 3 家澳洲主流估价平台，仅展示成功检索到的独立估价与直达链接。</p>
+        </div>
+
+        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/70">
+          <div class="flex items-center gap-2 text-xs font-bold text-teal-700">
+            <span class="px-2 py-0.5 rounded bg-teal-100">09</span>
+            <span>租金预估与投资收益精算器</span>
+          </div>
+          <p class="text-xs text-slate-600 mt-1.5">自定义买入价、周租、LVR 与利率，实时测算毛/净回报率及月度现金流。</p>
+        </div>
+      </div>
+
+      <!-- 首页显眼 AI 自动截取免责条款 -->
+      <div class="mt-6 p-4 sm:p-5 rounded-2xl bg-amber-50/90 border border-amber-200 text-amber-950 text-xs leading-relaxed">
+        <div class="flex items-center gap-2 font-bold text-amber-900 mb-1">
+          <span>⚠️ 重要免责条款（AI 自动数据截取声明）</span>
+        </div>
+        <p>
+          免责声明：本工具所有房产数据均由 AI 自动检索与聚合互联网公开数据生成，受限于数据源更新延迟，平台无法逐一核实其准确性，不保证数据内容的真实性、完整性与时效性，请使用人在做出任何购房、出价或投资决定前务必自行向维州官方机构、持牌律师/过户师核实。
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 主内容区（查询后展开，左右双栏布局：左侧 5 列固定地图 / 右侧 7 列卡片流） -->
+  <main id="report-main-content" class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- AI 实时联网检索状态横幅 -->
+    <div id="live-ai-status-banner" class="hidden rounded-2xl border px-4 py-3 text-xs sm:text-sm flex items-center justify-between gap-3 shadow-sm transition">
+      <div class="flex items-center gap-2.5">
+        <span id="live-ai-spinner" class="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin shrink-0"></span>
+        <span id="live-ai-status-text" class="font-semibold text-blue-900">🤖 正在通过 Google Search 实时检索该房屋的学区、规划、治安、10年数据与市场估价...</span>
+      </div>
+      <span id="live-ai-badge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-100 text-blue-800 shrink-0">实时检索中</span>
+    </div>
+
+    <!-- 顶部红绿灯体检总览卡片 -->
+    <div id="summary-card" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-slate-100">
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span id="prop-lga" class="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-slate-100 text-slate-700">-</span>
+            <span id="prop-coords" class="text-xs font-mono text-slate-500">-</span>
+            <span id="data-accuracy-tag" class="px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+              ✓ 已精准匹配 Suburb 与维州邮编
+            </span>
+            <button onclick="resetToEmptyState()" class="px-2.5 py-0.5 rounded-md text-[11px] font-medium bg-slate-100 hover:bg-slate-200 text-slate-600 transition">
+              清空重置
+            </button>
+          </div>
+          <h2 id="prop-address" class="text-lg sm:text-2xl font-bold text-slate-900 mt-1.5">-</h2>
+          <p id="prop-tagline" class="text-xs sm:text-sm text-slate-600 mt-1">-</p>
+        </div>
+
+        <!-- 综合体检灯号徽章 -->
+        <div id="overall-badge-box" class="flex items-center gap-3.5 px-4 py-3 rounded-2xl bg-emerald-50 border border-emerald-200 shrink-0">
+          <div id="overall-light" class="w-11 h-11 rounded-xl bg-emerald-500 text-white flex items-center justify-center shadow-sm">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+            </svg>
+          </div>
+          <div>
+            <div id="overall-sub-label" class="text-xs font-medium text-emerald-800">综合尽调评级</div>
+            <div id="overall-status-text" class="text-base sm:text-lg font-bold text-emerald-900">绿灯推荐 · 优质低风险</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4 个核心维度速览指示灯 -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 pt-5">
+        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-100 flex items-start gap-3">
+          <span id="dot-school" class="w-3 h-3 rounded-full bg-indigo-500 mt-1.5 shrink-0"></span>
+          <div>
+            <div class="text-xs text-slate-500 font-medium">公校学区匹配</div>
+            <div id="glance-school" class="text-sm font-bold text-slate-800 mt-0.5">-</div>
+          </div>
+        </div>
+        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-100 flex items-start gap-3">
+          <span id="dot-planning" class="w-3 h-3 rounded-full bg-emerald-500 mt-1.5 shrink-0"></span>
+          <div>
+            <div class="text-xs text-slate-500 font-medium">土地规划与红线</div>
+            <div id="glance-planning" class="text-sm font-bold text-slate-800 mt-0.5">-</div>
+          </div>
+        </div>
+        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-100 flex items-start gap-3">
+          <span id="dot-transport" class="w-3 h-3 rounded-full bg-red-500 mt-1.5 shrink-0"></span>
+          <div>
+            <div class="text-xs text-slate-500 font-medium">轨道交通与购物</div>
+            <div id="glance-transport" class="text-sm font-bold text-slate-800 mt-0.5">-</div>
+          </div>
+        </div>
+        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-100 flex items-start gap-3">
+          <span id="dot-valuation" class="w-3 h-3 rounded-full bg-violet-500 mt-1.5 shrink-0"></span>
+          <div>
+            <div class="text-xs text-slate-500 font-medium">市场估价</div>
+            <div id="glance-valuation" class="text-sm font-bold text-slate-800 mt-0.5">-</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 左右双栏主体：左侧固定地图与生活圈雷达 (5 列) / 右侧 9 大尽调卡片流 (7 列) -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- 左侧：固定交互地图栏 (5 列) -->
+      <div class="lg:col-span-5 lg:sticky lg:top-20 space-y-4">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <!-- 地图头部栏 -->
+          <div class="px-4 py-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 bg-slate-50/90">
+            <div class="inline-flex rounded-xl bg-slate-200/80 p-1 text-xs">
+              <button onclick="switchLeftPanelMode('gmap')" id="tab-mode-gmap" class="px-2.5 py-1 rounded-lg font-bold bg-white text-blue-700 shadow-sm transition">
+                🗺️ Google 真实地图
+              </button>
+              <button onclick="switchLeftPanelMode('radar')" id="tab-mode-radar" class="px-2.5 py-1 rounded-lg font-medium text-slate-600 hover:text-slate-900 transition">
+                📡 500m/1km 雷达
+              </button>
+            </div>
+
+            <a id="google-streetview-link" href="https://www.google.com/maps" target="_blank" rel="noopener noreferrer"
+               class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 transition">
+              <span>街景实景 ↗</span>
+            </a>
+          </div>
+
+          <!-- Google 地图子控制栏 -->
+          <div id="gmap-controls-bar" class="px-3.5 py-2.5 bg-white border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="inline-flex rounded-xl bg-slate-100 p-1">
+              <button onclick="setGoogleMapType('m')" id="btn-gmap-road" class="px-2.5 py-1 rounded-lg font-semibold bg-white text-blue-700 shadow-sm transition">
+                街道图
+              </button>
+              <button onclick="setGoogleMapType('k')" id="btn-gmap-sat" class="px-2.5 py-1 rounded-lg font-medium text-slate-600 hover:text-slate-900 transition">
+                卫星航拍
+              </button>
+            </div>
+
+            <div class="inline-flex items-center gap-1">
+              <button onclick="setGoogleMapZoom(18)" id="btn-zoom-18" class="px-2 py-1 rounded-lg font-medium bg-slate-100 hover:bg-blue-50 text-slate-700 transition">
+                屋顶
+              </button>
+              <button onclick="setGoogleMapZoom(15)" id="btn-zoom-15" class="px-2 py-1 rounded-lg font-semibold bg-blue-600 text-white transition">
+                街区
+              </button>
+              <button onclick="setGoogleMapZoom(12)" id="btn-zoom-12" class="px-2 py-1 rounded-lg font-medium bg-slate-100 hover:bg-blue-50 text-slate-700 transition">
+                区域
+              </button>
+            </div>
+          </div>
+
+          <!-- 视口容器：包含 Google Maps Iframe 与 步行生活圈雷达 SVG -->
+          <div class="map-viewport-box">
+            <!-- 视图 A：Google 地图实时嵌入 -->
+            <iframe
+              id="google-map-iframe"
+              class="gmap-iframe"
+              loading="lazy"
+              referrerpolicy="no-referrer-when-downgrade"
+              src="about:blank">
+            </iframe>
+
+            <!-- 视图 B：步行生活圈空间雷达 -->
+            <div id="radar-view-container" class="hidden w-full h-full bg-slate-900 text-white relative flex flex-col items-center justify-center p-3">
+              <!-- 雷达图层叠加开关：公校学区 + 规划分区 + 公屋热区 + 开发项目 -->
+              <div class="absolute top-3 left-3 right-3 z-10 flex flex-wrap items-center justify-center gap-1.5">
+                <button onclick="toggleRadarLayer('school')" id="btn-toggle-school-radar" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-semibold bg-indigo-500/25 text-indigo-200 border border-indigo-400/40 transition">
+                  <span class="w-1.5 h-1.5 rounded-full bg-indigo-400"></span>
+                  <span>学区边界</span>
+                </button>
+                <button onclick="toggleRadarLayer('zone')" id="btn-toggle-zone-radar" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-semibold bg-emerald-500/25 text-emerald-200 border border-emerald-400/40 transition">
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                  <span>规划分区</span>
+                </button>
+                <button onclick="toggleRadarLayer('social')" id="btn-toggle-social-radar" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-semibold bg-rose-500/25 text-rose-200 border border-rose-400/40 transition">
+                  <span class="w-1.5 h-1.5 rounded-full bg-rose-400"></span>
+                  <span>公屋热区</span>
+                </button>
+                <button onclick="toggleRadarLayer('dev')" id="btn-toggle-dev-radar" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-semibold bg-cyan-500/25 text-cyan-200 border border-cyan-400/40 transition">
+                  <span class="w-1.5 h-1.5 rounded-full bg-cyan-400"></span>
+                  <span>开发批文</span>
+                </button>
+              </div>
+
+              <svg id="radar-svg" viewBox="0 0 600 440" class="w-full h-full max-h-[420px] select-none">
+                <defs>
+                  <radialGradient id="radarGrad" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.22" />
+                    <stop offset="70%" stop-color="#1e293b" stop-opacity="0.08" />
+                    <stop offset="100%" stop-color="#0f172a" stop-opacity="0" />
+                  </radialGradient>
+                </defs>
+                <!-- 规划分区网格层 -->
+                <g id="radar-zone-layer">
+                  <rect x="65" y="45" width="470" height="350" rx="28" fill="rgba(16,185,129,0.04)" stroke="#10b981" stroke-width="1" stroke-dasharray="8 6" />
+                  <text id="radar-zone-label" x="80" y="65" fill="#6ee7b7" font-size="10" font-weight="600">规划分区：GRZ1</text>
+                </g>
+                <!-- 学区边界层 -->
+                <g id="radar-school-layer">
+                  <polygon points="110,85 485,95 505,345 125,360" fill="rgba(99,102,241,0.06)" stroke="#818cf8" stroke-width="1.2" stroke-dasharray="5 4" />
+                  <text x="492" y="88" text-anchor="end" fill="#a5b4fc" font-size="10" font-weight="600">公校 Catchment 边界</text>
+                </g>
+
+                <circle cx="300" cy="220" r="190" fill="url(#radarGrad)" stroke="#334155" stroke-width="1" stroke-dasharray="4 4" />
+                <circle cx="300" cy="220" r="155" fill="rgba(59,130,246,0.06)" stroke="#3b82f6" stroke-width="1.5" stroke-dasharray="6 4" />
+                <text x="300" y="60" text-anchor="middle" fill="#93c5fd" font-size="11" font-weight="600">1.0 km 生活圈 (步行约 12-15 分钟)</text>
+                <circle cx="300" cy="220" r="82" fill="rgba(16,185,129,0.10)" stroke="#10b981" stroke-width="1.5" stroke-dasharray="4 3" />
+                <text x="300" y="132" text-anchor="middle" fill="#6ee7b7" font-size="11" font-weight="600">500 m 核心圈 (步行约 6 分钟)</text>
+
+                <!-- 公屋/社会住房缓冲图层 -->
+                <g id="radar-social-housing-layer"></g>
+                <!-- 周边公开开发项目图层 -->
+                <g id="radar-dev-projects-layer"></g>
+                <!-- 动态连线与可点击节点层 -->
+                <g id="radar-nodes-layer"></g>
+
+                <!-- 中心目标房产脉冲标记 -->
+                <circle cx="300" cy="220" r="18" fill="#ef4444" class="pulse-ring" />
+                <circle cx="300" cy="220" r="8" fill="#ef4444" stroke="#ffffff" stroke-width="2.5" />
+                <rect x="210" y="236" width="180" height="24" rx="6" fill="#0f172a" fill-opacity="0.88" stroke="#475569" stroke-width="1" />
+                <text id="radar-center-label" x="300" y="252" text-anchor="middle" fill="#f8fafc" font-size="11" font-weight="700">目标房产位置</text>
+              </svg>
+
+              <div id="radar-poi-toast" class="absolute bottom-2.5 left-3 right-3 flex flex-wrap items-center justify-between gap-1.5 text-[10px] text-slate-200 bg-slate-800/95 px-3 py-1.5 rounded-xl border border-slate-700">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-red-500 inline-block"></span>目标房产</span>
+                  <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-400 inline-block"></span>车站</span>
+                  <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-indigo-400 inline-block"></span>公校</span>
+                  <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-500 inline-block"></span>公屋</span>
+                  <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-cyan-400 inline-block"></span>开发项目</span>
+                </div>
+                <span class="text-slate-400">点击图标查看详情</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 地图底部快捷定位 -->
+          <div class="px-4 py-2.5 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+            <div class="flex items-center gap-2.5">
+              <button onclick="focusNearbyKeyword('train station')" class="text-red-600 hover:underline font-semibold">🚉 火车站</button>
+              <span>·</span>
+              <button onclick="focusNearbyKeyword('school')" class="text-indigo-600 hover:underline font-semibold">🎓 公校</button>
+              <span>·</span>
+              <button onclick="focusNearbyKeyword('supermarket asian grocery')" class="text-amber-700 hover:underline font-semibold">🛒 亚超/商圈</button>
+            </div>
+            <button onclick="resetGoogleMapCenter()" class="text-blue-600 hover:underline font-semibold">回到目标房产</button>
+          </div>
+        </div>
+
+        <!-- 左侧地图下方空白区：过户服务专属提示卡片 -->
+        <div class="bg-gradient-to-br from-blue-600 to-indigo-700 rounded-2xl p-4 text-white shadow-sm space-y-2.5">
+          <div class="flex items-center gap-2.5">
+            <span class="text-xl">⚖️</span>
+            <div class="text-sm font-bold leading-snug">如果需要过户服务，可以联系 Terry（添加微信：Terryatau）</div>
+          </div>
+          <p class="text-[11px] text-blue-100 leading-relaxed">
+            专业协助审阅合同与 Section 32 卖家声明，把关地役权、限制性契约及交割全流程。
+          </p>
+          <button onclick="copyTerryWeChat()" class="w-full py-2 px-3 rounded-xl bg-white text-blue-700 hover:bg-blue-50 font-bold text-xs transition">
+            📋 一键复制微信号：Terryatau
+          </button>
+        </div>
+      </div>
+
+      <!-- 右侧：9 大维州买家核心尽调卡片流 (7 列，统一紧凑白底圆角卡片排版) -->
+      <div class="lg:col-span-7 space-y-5">
+
+        <!-- 卡片 01：公校学区匹配 -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+          <div class="flex items-center justify-between gap-2 pb-3.5 border-b border-slate-100">
+            <div class="flex items-center gap-2.5">
+              <div class="w-8 h-8 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold text-sm">01</div>
+              <div>
+                <h3 class="text-base font-bold text-slate-900">公校学区匹配 (School Zones)</h3>
+                <p class="text-[11px] text-slate-500">小学与中学学区归属、双学区状态与直线距离参考</p>
+              </div>
+            </div>
+            <span id="school-zone-badge" class="px-2.5 py-1 rounded-xl text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 shrink-0">
+              学区匹配
+            </span>
+          </div>
+          <div id="schools-container" class="mt-3.5 space-y-2.5"></div>
+        </div>
+
+        <!-- 卡片 02：土地与规划红线 -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+          <div class="flex items-center justify-between gap-2 pb-3.5 border-b border-slate-100">
+            <div class="flex items-center gap-2.5">
+              <div class="w-8 h-8 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center font-bold text-sm">02</div>
+              <div>
+                <h3 class="text-base font-bold text-slate-900">土地规划与风险红线 (Planning & Overlays)</h3>
+                <p class="text-[11px] text-slate-500">Vicmap Planning 官方规划分区 (Zone) 与叠加层 (Overlays) 评估</p>
+              </div>
+            </div>
+            <span id="zone-badge" class="px-3 py-1 rounded-xl text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
+              GRZ1
+            </span>
+          </div>
+
+          <div class="mt-4 space-y-3.5">
+            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
+              <div class="flex flex-wrap items-center justify-between gap-1.5">
+                <span id="zone-title-text" class="text-xs sm:text-sm font-bold text-slate-900">-</span>
+                <span id="dev-potential-tag" class="text-[11px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-md">-</span>
+              </div>
+              <p id="zone-explanation" class="text-xs text-slate-700 mt-1.5 leading-relaxed"></p>
+            </div>
+
+            <div>
+              <div class="text-xs font-semibold text-slate-500 mb-2">规划叠加层核查（Planning Overlays）</div>
+              <div id="overlays-container" class="space-y-2"></div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 bg-slate-50 px-3 py-2.5 rounded-xl border border-slate-200/80">
+              <span class="font-medium">维州官方规划与区划原图核验：</span>
+              <div class="flex flex-wrap gap-2.5 font-semibold">
+                <a href="https://mapshare.vic.gov.au/vicplan/" target="_blank" rel="noopener noreferrer" class="text-blue-700 hover:underline">VicPlan 官方规划地图 ↗</a>
+                <span>·</span>
+                <a href="https://www.planning.vic.gov.au/schemes-and-amendments/browse-planning-schemes" target="_blank" rel="noopener noreferrer" class="text-amber-700 hover:underline">维州规划法规库 ↗</a>
+              </div>
+            </div>
+
+            <div class="flex items-start gap-2 p-3 rounded-xl bg-blue-50/70 border border-blue-100 text-[11px] text-blue-900 leading-relaxed">
+              <svg class="w-4 h-4 text-blue-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <div>
+                <strong>过户师提示：</strong>签约前请核查 Section 32 中的 Title Plan，确认后院或侧院是否存在排污管线地役权（Easement）或开发商限制性契约（Covenant）。如果需要过户服务，可以联系 Terry（添加微信：Terryatau）。
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 卡片 03：交通与华人生活便利 -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+          <div class="flex items-center justify-between gap-2 pb-3.5 border-b border-slate-100">
+            <div class="flex items-center gap-2.5">
+              <div class="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-sm">03</div>
+              <div>
+                <h3 class="text-base font-bold text-slate-900">交通与华人生活便利</h3>
+                <p class="text-[11px] text-slate-500">PTV 车站 · 购物亚超 · ABS 人口结构</p>
+              </div>
+            </div>
+            <span class="px-2.5 py-1 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+              生活圈
+            </span>
+          </div>
+
+          <div id="transit-container" class="mt-3.5 divide-y divide-slate-100 border border-slate-200/80 rounded-xl overflow-hidden"></div>
+          <div id="demographics-container" class="mt-3.5"></div>
+        </div>
+
+        <!-- 卡片 04：治安与入室盗窃分析 -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+          <div class="flex items-center justify-between gap-2 pb-3.5 border-b border-slate-100">
+            <div class="flex items-center gap-2.5">
+              <div class="w-8 h-8 rounded-lg bg-rose-100 text-rose-700 flex items-center justify-center font-bold text-sm">04</div>
+              <div>
+                <h3 class="text-base font-bold text-slate-900">治安与入室盗窃分析</h3>
+                <p id="crime-subtitle-date" class="text-[11px] text-slate-500">CSA 维州犯罪统计局 · 入室盗窃 / 车辆 / 安防核查</p>
+              </div>
+            </div>
+            <span id="crime-risk-badge" class="px-2.5 py-1 rounded-xl text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200 shrink-0">
+              -
+            </span>
+          </div>
+
+          <div id="crime-analysis-container" class="mt-3.5 space-y-3.5"></div>
+        </div>
+
+        <!-- 卡片 05：附近公屋与社会住房分布 -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+          <div class="flex items-center justify-between gap-2 pb-3.5 border-b border-slate-100">
+            <div class="flex items-center gap-2.5">
+              <div class="w-8 h-8 rounded-lg bg-orange-100 text-orange-700 flex items-center justify-center font-bold text-sm">05</div>
+              <div>
+                <h3 class="text-base font-bold text-slate-900">附近公屋与社会住房分布</h3>
+                <p class="text-[11px] text-slate-500">Homes Victoria & ABS 社区住房占比 · 500m/1km 邻近度</p>
+              </div>
+            </div>
+            <span id="social-housing-badge" class="px-2.5 py-1 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+              -
+            </span>
+          </div>
+
+          <div id="social-housing-container" class="mt-3.5 space-y-3.5"></div>
+        </div>
+
+        <!-- 卡片 06：周边已公开开发项目情况 -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+          <div class="flex items-center justify-between gap-2 pb-3.5 border-b border-slate-100">
+            <div class="flex items-center gap-2.5">
+              <div class="w-8 h-8 rounded-lg bg-cyan-100 text-cyan-700 flex items-center justify-center font-bold text-sm">06</div>
+              <div>
+                <h3 class="text-base font-bold text-slate-900">周边已公开开发项目情况</h3>
+                <p class="text-[11px] text-slate-500">Council Planning Register 公开规划批文 · 采光/停车/施工影响</p>
+              </div>
+            </div>
+            <span id="dev-projects-badge" class="px-2.5 py-1 rounded-xl text-xs font-bold bg-cyan-50 text-cyan-700 border border-cyan-200 shrink-0">
+              -
+            </span>
+          </div>
+
+          <div id="dev-projects-container" class="mt-3.5 space-y-3"></div>
+        </div>
+
+        <!-- 卡片 07：该区域过去10年交易统计 (2016–2026) -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+          <div class="flex items-center justify-between gap-2 pb-3.5 border-b border-slate-100">
+            <div class="flex items-center gap-2.5">
+              <div class="w-8 h-8 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center font-bold text-sm">07</div>
+              <div>
+                <h3 class="text-base font-bold text-slate-900">该区域过去 10 年交易统计 (2016–2026)</h3>
+                <p id="sales-subtitle-addr" class="text-[11px] text-slate-500">统计所属 Suburb 近 10 年年度中位价走势、累计涨幅与成交活跃度</p>
+              </div>
+            </div>
+            <span id="sales-growth-badge" class="px-2.5 py-1 rounded-xl text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
+              -
+            </span>
+          </div>
+
+          <div id="sales-history-container" class="mt-3.5 space-y-3.5"></div>
+        </div>
+
+        <!-- 卡片 08：多机构公开市场估价对比 (AVM) -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+          <div class="flex items-center justify-between gap-2 pb-3.5 border-b border-slate-100">
+            <div class="flex items-center gap-2.5">
+              <div class="w-8 h-8 rounded-lg bg-violet-100 text-violet-700 flex items-center justify-center font-bold text-sm">08</div>
+              <div>
+                <h3 class="text-base font-bold text-slate-900">市场估价</h3>
+                <p id="avm-subtitle-addr" class="text-[11px] text-slate-500">检索至少 3 家主流估价平台 · 仅显示有公开数据的估价与链接</p>
+              </div>
+            </div>
+            <span id="avm-confidence-badge" class="px-2.5 py-1 rounded-xl text-xs font-bold bg-violet-50 text-violet-700 border border-violet-200 shrink-0">
+              多源交叉核验
+            </span>
+          </div>
+
+          <div id="avm-valuation-container" class="mt-3.5 space-y-3.5"></div>
+        </div>
+
+        <!-- 卡片 09：租金预估与投资收益精算器 -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+          <div class="flex items-center justify-between gap-2 pb-3.5 border-b border-slate-100">
+            <div class="flex items-center gap-2.5">
+              <div class="w-8 h-8 rounded-lg bg-teal-100 text-teal-700 flex items-center justify-center font-bold text-sm">09</div>
+              <div>
+                <h3 class="text-base font-bold text-slate-900">租金预估与投资收益测算</h3>
+                <p class="text-[11px] text-amber-700 font-medium">提示：需要手动输入相关数值</p>
+              </div>
+            </div>
+            <span id="yield-gross-badge" class="px-2.5 py-1 rounded-xl text-xs font-bold bg-teal-50 text-teal-700 border border-teal-200 shrink-0">
+              -
+            </span>
+          </div>
+
+          <div id="rental-yield-container" class="mt-3.5 space-y-3.5"></div>
+        </div>
+
+        <!-- 实用工具栏：Section 32 核查清单与一键微信分享 -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+          <div class="flex items-center justify-between gap-2 pb-3.5 border-b border-slate-100">
+            <div class="flex items-center gap-2.5">
+              <div class="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center font-bold text-sm">📋</div>
+              <div>
+                <h3 class="text-base font-bold text-slate-900">Section 32 核查清单与微信报告导出</h3>
+                <p class="text-[11px] text-slate-500">看房现场快速勾选并一键复制包含全部 9 大维度的中文报告</p>
+              </div>
+            </div>
+          </div>
+
+          <div id="inline-checklist-preview" class="mt-3.5 space-y-2"></div>
+
+          <div class="mt-4 grid grid-cols-2 gap-2.5">
+            <button onclick="openChecklistModal()" class="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-xs transition flex items-center justify-center gap-1.5">
+              <span>📋 展开全部 6 项核查</span>
+            </button>
+            <button onclick="copyWeChatSummary()" class="py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs transition flex items-center justify-center gap-1.5">
+              <span>📤 一键复制微信分析摘要</span>
+            </button>
+          </div>
+
+          <!-- 报告底部过户服务提示 -->
+          <div class="mt-3.5 p-3.5 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-between gap-2 text-xs text-blue-900">
+            <span>⚖️ <strong>如果需要过户服务，可以联系 Terry（添加微信：Terryatau）</strong></span>
+            <button onclick="copyTerryWeChat()" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white font-semibold text-[11px] shrink-0 hover:bg-blue-700 transition">
+              复制微信
+            </button>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </main>
+
+  <!-- 页脚 -->
+  <footer class="bg-white border-t border-slate-200 py-6 px-4 sm:px-6 lg:px-8 mt-10">
+    <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
+      <div class="font-medium text-slate-700">© 2026 Terry的房产检索工具 · 如果需要过户服务，可以联系 Terry（添加微信：Terryatau）</div>
+      <div class="text-center sm:text-right max-w-2xl">
+        免责声明：本工具所有房产数据均由 AI 自动检索与聚合互联网公开数据生成，受限于数据源更新延迟，平台无法逐一核实其准确性，不保证数据内容的真实性、完整性与时效性，请使用人在做出任何购房、出价或投资决定前务必自行向维州官方机构、持牌律师/过户师核实。
+      </div>
+    </div>
+  </footer>
+
+  <!-- 弹窗：完整 Section 32 核查清单 -->
+  <div id="checklist-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div>
+          <h3 class="font-bold text-slate-900 text-base">维州买房 Section 32 与看房避坑清单</h3>
+          <p class="text-xs text-slate-500 mt-0.5">如果需要过户服务，可以联系 Terry（添加微信：Terryatau）</p>
+        </div>
+        <button onclick="closeChecklistModal()" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600">✕</button>
+      </div>
+      <div class="p-5 space-y-3 max-h-[65vh] overflow-y-auto" id="checklist-items"></div>
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between">
+        <span id="checklist-progress-text" class="text-xs font-medium text-slate-600">已完成 0 / 6 项核查</span>
+        <div class="flex gap-2">
+          <button onclick="copyWeChatSummary()" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white transition">复制完整尽调摘要</button>
+          <button onclick="closeChecklistModal()" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white border border-slate-200 hover:bg-slate-100 text-slate-700">完成</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 底部 Toast 消息提示 -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 hidden bg-slate-900 text-white px-4 py-2.5 rounded-xl shadow-xl text-xs sm:text-sm font-medium flex items-center gap-2">
+    <svg class="w-4 h-4 text-emerald-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+    </svg>
+    <span id="toast-message">操作成功</span>
+  </div>
+
+  <script>
     // =========================================================================
     // 1. 全局状态、维州规划字典与维州城镇地理坐标索引（零虚构，仅用于精确邮编与坐标定位）
     // =========================================================================
