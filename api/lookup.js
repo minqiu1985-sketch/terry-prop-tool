@@ -1,12 +1,11 @@
-// api/lookup.js - 全维州深度尽调云端检索接口（自动适配现役 Gemini 联网模型 · 全量 1–8 项真实检索）
+// api/lookup.js - 全维州深度尽调云端检索接口（现役模型自动轮询版）
 const MEMORY_CACHE = new Map();
 const RATE_LIMIT_MAP = new Map();
 
-const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 同一地址缓存 30 天，节省每日免费额度
-const RATE_WINDOW_MS = 60 * 1000; // 1 分钟窗口
-const MAX_REQ_PER_MIN = 8; // 单 IP 每分钟最多查 8 次
+const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const RATE_WINDOW_MS = 60 * 1000;
+const MAX_REQ_PER_MIN = 8;
 
-// 按优先级自动尝试现役支持 Google Search Grounding 的免费层级模型，避免单个模型退役导致 404
 const GEMINI_MODELS = [
   'gemini-2.5-flash-lite',
   'gemini-3-flash-preview',
@@ -15,7 +14,6 @@ const GEMINI_MODELS = [
 
 const ALLOWED_ORIGINS = [
   'https://terry-prop-tool-czy4.vercel.app',
-  'https://terry-prop-tool-xccw.vercel.app',
   'http://localhost:3000',
   'http://127.0.0.1:5500'
 ];
@@ -34,8 +32,6 @@ module.exports = async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method Not Allowed' });
 
   const { address } = req.body || {};
-
-  // 1. 输入校验与防 Prompt Injection 长度限制
   if (!address || typeof address !== 'string') {
     return res.status(400).json({ error: '请输入有效的维州房屋地址' });
   }
@@ -45,14 +41,11 @@ module.exports = async function handler(req, res) {
   }
 
   const cacheKey = cleanAddress.toLowerCase();
-
-  // 2. 优先命中 30 天云端缓存（0 消耗秒出结果）
   const cached = MEMORY_CACHE.get(cacheKey);
   if (cached && Date.now() - cached.ts < CACHE_TTL_MS) {
     return res.status(200).json({ ...cached.data, cached: true });
   }
 
-  // 3. 基础防刷频控
   const clientIp = (req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown').split(',')[0].trim();
   const now = Date.now();
   const rateInfo = RATE_LIMIT_MAP.get(clientIp) || { count: 0, resetAt: now + RATE_WINDOW_MS };
@@ -65,20 +58,14 @@ module.exports = async function handler(req, res) {
 
   if (rateInfo.count > MAX_REQ_PER_MIN) {
     return res.status(200).json(
-      buildQuotaFallback(
-        cleanAddress,
-        '查询过于频繁，请 1 分钟后再试；或直接添加过户师 Terry 微信（Terryatau）人工免费代查。'
-      )
+      buildQuotaFallback(cleanAddress, '查询过于频繁，请 1 分钟后再试；或直接添加过户师 Terry 微信（Terryatau）人工免费代查。')
     );
   }
 
   const GEMINI_KEY = process.env.GEMINI_API_KEY;
   if (!GEMINI_KEY) {
     return res.status(200).json(
-      buildQuotaFallback(
-        cleanAddress,
-        'Vercel 环境变量 GEMINI_API_KEY 未配置或未重新部署（Redeploy），当前为基准参考模式。'
-      )
+      buildQuotaFallback(cleanAddress, 'Vercel 环境变量 GEMINI_API_KEY 未配置或未重新部署（Redeploy），当前为基准参考模式。')
     );
   }
 
@@ -211,7 +198,6 @@ module.exports = async function handler(req, res) {
   "weeklyRent": 425
 }`;
 
-    // 自动轮询现役可用模型，遇到 404（模型已退役）自动切换下一个
     let geminiJson = null;
     let lastErrorMsg = '';
     let usedModel = '';
@@ -249,7 +235,6 @@ module.exports = async function handler(req, res) {
 
       const errBody = await geminiResp.text();
       lastErrorMsg = `${modelName} HTTP ${geminiResp.status}: ${errBody.slice(0, 100)}`;
-      // 若为 404（模型下线）或 400（参数不兼容），继续尝试下一个备选模型
       if (geminiResp.status === 404 || geminiResp.status === 400) {
         continue;
       }
@@ -269,7 +254,6 @@ module.exports = async function handler(req, res) {
     parsedData.isLiveVerified = true;
     parsedData.modelUsed = usedModel;
 
-    // 严格校准第 08 项单套房产估价汇总字段，防止模型误填区域均价
     if (Array.isArray(parsedData.valuations)) {
       const validVals = parsedData.valuations.filter(v => v && typeof v.mid === 'number' && v.mid > 0);
       if (validVals.length > 0) {
@@ -288,7 +272,6 @@ module.exports = async function handler(req, res) {
     }
 
     MEMORY_CACHE.set(cacheKey, { ts: Date.now(), data: parsedData });
-
     return res.status(200).json({ ...parsedData, cached: false });
   } catch (err) {
     console.error('Lookup fallback triggered:', err);
@@ -363,13 +346,4 @@ function buildQuotaFallback(rawAddress, reasonNote) {
     },
     areaStats10y: [],
     valuations: [
-      { source: 'realestate.com.au (realEstimate™ / PropTrack)', mid: null, low: null, high: null, rent: null, updated: '官方原档', note: '该平台暂未公开此门牌具体估价' },
-      { source: 'property.com.au (PropTrack 独立地块模型)', mid: null, low: null, high: null, rent: null, updated: '官方原档', note: '该平台暂未公开此门牌具体估价' },
-      { source: 'Domain (Domain Property Profile)', mid: null, low: null, high: null, rent: null, updated: '官方原档', note: '该平台暂未公开此门牌具体估价' }
-    ],
-    avmLow: null,
-    avmMid: null,
-    avmHigh: null,
-    weeklyRent: 460
-  };
-}
+      { source: 'realestate.com.au (realEstimate™ / PropTrack)', mid: null, low: null, high: null, rent: null, updated: '官方原档', note:
