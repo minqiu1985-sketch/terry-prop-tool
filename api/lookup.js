@@ -1,10 +1,16 @@
-// api/lookup.js - 全维州深度尽调云端检索接口（0绑卡极速版 · 单次请求2-4秒出结果 · 8秒超时熔断）
+// api/lookup.js - 全维州深度尽调云端检索接口（0绑卡纯免费现役模型 · 8秒超时熔断 · 30天缓存）
 const MEMORY_CACHE = new Map();
 const RATE_LIMIT_MAP = new Map();
 
-const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-const RATE_WINDOW_MS = 60 * 1000;
-const MAX_REQ_PER_MIN = 12;
+const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 同一地址缓存 30 天，节省每日免费额度
+const RATE_WINDOW_MS = 60 * 1000; // 1 分钟窗口
+const MAX_REQ_PER_MIN = 12; // 单 IP 每分钟最多查 12 次
+
+// 2026年12月 Google AI Studio 0绑卡纯免费层级现役开放模型（优先使用 gemini-3-flash-preview，备用 gemini-2.0-flash）
+const FREE_TIER_MODELS = [
+  'gemini-3-flash-preview',
+  'gemini-2.0-flash'
+];
 
 const ALLOWED_ORIGINS = [
   'https://terry-prop-tool-czy4.vercel.app',
@@ -39,7 +45,7 @@ export default async function handler(req, res) {
 
     const cacheKey = cleanAddress.toLowerCase();
 
-    // 1. 优先命中 30 天云端缓存（秒出结果）
+    // 1. 优先命中 30 天云端缓存（0 消耗秒出结果）
     const cached = MEMORY_CACHE.get(cacheKey);
     if (cached && Date.now() - cached.ts < CACHE_TTL_MS) {
       return res.status(200).json({ ...cached.data, cached: true });
@@ -146,41 +152,60 @@ export default async function handler(req, res) {
 }`;
 
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 8000); // 8秒超时熔断，绝不拖死页面
+    const timeoutId = setTimeout(() => controller.abort(), 8000); // 8秒超时熔断
 
-    let geminiResp;
+    let geminiJson = null;
+    let lastErrorStatus = 0;
+    let lastErrorSnippet = '';
+    let usedModel = '';
+
     try {
-      geminiResp = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${GEMINI_KEY}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          signal: controller.signal,
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: {
-              temperature: 0.1,
-              maxOutputTokens: 1600,
-              responseMimeType: 'application/json'
-            }
-          })
+      for (const modelName of FREE_TIER_MODELS) {
+        const geminiResp = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${GEMINI_KEY}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: controller.signal,
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: prompt }] }],
+              generationConfig: {
+                temperature: 0.1,
+                maxOutputTokens: 1600,
+                responseMimeType: 'application/json'
+              }
+            })
+          }
+        );
+
+        if (geminiResp.ok) {
+          geminiJson = await geminiResp.json();
+          usedModel = modelName;
+          break;
         }
-      );
+
+        lastErrorStatus = geminiResp.status;
+        const errBody = await geminiResp.text();
+        lastErrorSnippet = errBody.slice(0, 80);
+
+        if (geminiResp.status === 404 || geminiResp.status === 429) {
+          continue; // 尝试备用现役免费模型
+        }
+        break;
+      }
     } finally {
       clearTimeout(timeoutId);
     }
 
-    if (!geminiResp.ok) {
-      const errBody = await geminiResp.text();
+    if (!geminiJson) {
       return res.status(200).json(
         buildQuotaFallback(
           cleanAddress,
-          `AI 接口返回 HTTP ${geminiResp.status}（${errBody.slice(0, 80)}），已自动切换至本地基准参考。`
+          `AI 接口返回 HTTP ${lastErrorStatus || 503}（${lastErrorSnippet || '暂不可用'}），已自动切换至本地基准参考。`
         )
       );
     }
 
-    const geminiJson = await geminiResp.json();
     let rawText = geminiJson?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
     rawText = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
     const jsonMatch = rawText.match(/\{[\s\S]*\}/);
@@ -190,6 +215,7 @@ export default async function handler(req, res) {
 
     const parsedData = JSON.parse(jsonMatch[0]);
     parsedData.isLiveVerified = true;
+    parsedData.modelUsed = usedModel;
     parsedData.avmLow = null;
     parsedData.avmMid = null;
     parsedData.avmHigh = null;
