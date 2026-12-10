@@ -18,7 +18,7 @@ const ALLOWED_ORIGINS = [
   'http://127.0.0.1:5500'
 ];
 
-module.exports = async function handler(req, res) {
+export default async function handler(req, res) {
   const origin = req.headers.origin;
   if (ALLOWED_ORIGINS.includes(origin) || (origin && origin.endsWith('.vercel.app'))) {
     res.setHeader('Access-Control-Allow-Origin', origin);
