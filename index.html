@@ -11,777 +11,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
   <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['"Inter"', '"Noto Sans SC"', 'system-ui', 'sans-serif'],
-          }
-        }
-      }
-    }
-  </script>
-  <style>
-    body {
-      background-color: #f8fafc;
-      color: #0f172a;
-      -webkit-font-smoothing: antialiased;
-    }
-    ::-webkit-scrollbar { width: 6px; height: 6px; }
-    ::-webkit-scrollbar-track { background: #f1f5f9; }
-    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
-    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
-
-    /* Google Maps 与空间雷达容器稳定高度 */
-    .map-viewport-box {
-      position: relative;
-      width: 100%;
-      height: 500px;
-      min-height: 440px;
-      background-color: #e2e8f0;
-      overflow: hidden;
-    }
-    .gmap-iframe {
-      width: 100%;
-      height: 100%;
-      border: 0;
-      display: block;
-    }
-    @keyframes pulseRing {
-      0% { transform: scale(0.85); opacity: 0.75; }
-      70% { transform: scale(1.65); opacity: 0; }
-      100% { transform: scale(1.65); opacity: 0; }
-    }
-    .pulse-ring {
-      transform-origin: center;
-      animation: pulseRing 2.2s infinite ease-out;
-    }
-  </style>
-</head>
-<body class="min-h-screen flex flex-col">
-
-  <!-- 顶部导航栏 -->
-  <header class="bg-white border-b border-slate-200 sticky top-0 z-40">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
-      <!-- 品牌 Logo -->
-      <div class="flex items-center gap-2.5 shrink-0 cursor-pointer" onclick="resetToEmptyState()">
-        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 flex items-center justify-center text-white shadow-sm">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
-          </svg>
-        </div>
-        <div>
-          <div class="flex items-center gap-2">
-            <span class="font-bold text-base sm:text-lg tracking-tight text-slate-900">Terry的房产检索工具</span>
-            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">
-              全维州尽调版
-            </span>
-          </div>
-          <p class="text-[11px] text-slate-500 hidden lg:block">全维州 79 个 LGA · 精确门牌/Suburb 匹配 · 9大维度深度尽调与投资测算</p>
-        </div>
-      </div>
-
-      <!-- 右侧状态与功能按钮 -->
-      <div class="flex items-center gap-2">
-        <button onclick="copyTerryWeChat()" class="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition">
-          <span>💬 过户咨询微信：Terryatau</span>
-        </button>
-
-        <button onclick="openChecklistModal()" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
-          <svg class="w-4 h-4 text-blue-600 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
-          </svg>
-          <span class="hidden sm:inline">Section 32 核查单</span>
-          <span id="checklist-badge" class="px-1.5 py-0.2 bg-blue-600 text-white rounded-full text-[11px]">0/6</span>
-        </button>
-
-        <button id="header-share-btn" onclick="copyWeChatSummary()" class="hidden inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition">
-          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
-          </svg>
-          <span class="hidden sm:inline">复制微信报告</span>
-          <span class="sm:hidden">分享</span>
-        </button>
-      </div>
-    </div>
-  </header>
-
-  <!-- 全维州地址搜索区（纯净状态，无默认预填） -->
-  <section class="bg-gradient-to-b from-slate-900 via-slate-800 to-slate-900 text-white py-7 px-4 sm:px-6 lg:px-8">
-    <div class="max-w-5xl mx-auto">
-      <div class="text-center mb-5">
-        <h1 class="text-xl sm:text-2xl font-bold tracking-tight">输入房屋地址，即可生成深度查询报告</h1>
-      </div>
-
-      <!-- 搜索框容器 -->
-      <div class="relative max-w-3xl mx-auto" id="search-box-container">
-        <div class="flex items-center bg-white rounded-2xl shadow-xl p-1.5 ring-2 ring-transparent focus-within:ring-blue-500 transition">
-          <div class="pl-3 pr-2 text-slate-400">
-            <svg id="search-icon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-            </svg>
-            <svg id="search-spinner" class="hidden w-5 h-5 text-blue-600 animate-spin" fill="none" viewBox="0 0 24 24">
-              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
-            </svg>
-          </div>
-          <input
-            id="address-input"
-            type="text"
-            autocomplete="off"
-            placeholder="请输入维州任意街道门牌地址、Suburb 或 3xxx 邮编..."
-            class="w-full py-2 px-1 text-slate-900 text-sm sm:text-base placeholder-slate-400 focus:outline-none"
-            oninput="handleAddressInput(this.value)"
-            onkeydown="if(event.key==='Enter'){ event.preventDefault(); triggerDirectSearch(); }"
-            onfocus="showDropdownIfHasItems()"
-          />
-          <button onclick="clearSearchInput()" id="clear-btn" class="hidden p-1.5 text-slate-400 hover:text-slate-600" title="清空">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
-          <button onclick="triggerDirectSearch()" class="ml-1 px-4 sm:px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold rounded-xl shrink-0 transition">
-            全州检索
-          </button>
-        </div>
-
-        <!-- 自动补全下拉列表 -->
-        <div id="autocomplete-dropdown" class="hidden absolute left-0 right-0 mt-2 bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden z-50 text-slate-800">
-          <div class="px-3.5 py-2 bg-slate-50 border-b border-slate-100 text-[11px] font-semibold text-slate-500 flex justify-between items-center">
-            <span>Victoria 全州地理编码 + 精确 Suburb 核验库</span>
-            <span>点击立即定位并生成报告</span>
-          </div>
-          <ul id="dropdown-list" class="divide-y divide-slate-100 max-h-72 overflow-y-auto"></ul>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- 初始空状态引导屏（无默认查询结果时显示） -->
-  <section id="empty-state-panel" class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-
-    <!-- 空白处过户服务专属提示横幅 -->
-    <div class="bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 rounded-3xl p-5 sm:p-6 text-white shadow-md flex flex-col sm:flex-row items-center justify-between gap-4">
-      <div class="flex items-center gap-3.5 text-center sm:text-left">
-        <div class="w-12 h-12 rounded-2xl bg-white/15 backdrop-blur flex items-center justify-center text-2xl shrink-0 mx-auto sm:mx-0">
-          ⚖️
-        </div>
-        <div>
-          <div class="text-base sm:text-lg font-bold tracking-tight">如果需要过户服务，可以联系 Terry（添加微信：Terryatau）</div>
-          <p class="text-xs sm:text-sm text-blue-100 mt-0.5">提供维州专业房产过户（Conveyancing）、合同及 Section 32 审阅咨询服务</p>
-        </div>
-      </div>
-      <button onclick="copyTerryWeChat()" class="px-4 py-2.5 rounded-xl bg-white text-blue-700 hover:bg-blue-50 font-bold text-xs sm:text-sm shadow-sm shrink-0 transition">
-        📋 复制微信号：Terryatau
-      </button>
-    </div>
-
-    <!-- 9 大尽调维度总览矩阵 -->
-    <div class="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 sm:p-8">
-      <div class="text-center mb-6">
-        <h2 class="text-lg sm:text-xl font-bold text-slate-900">输入房屋地址，即可生成深度查询报告</h2>
-        <p class="text-xs sm:text-sm text-slate-500 max-w-2xl mx-auto mt-1.5">
-          输入维多利亚州任意门牌地址、Suburb 或邮编，同步加载 Google 实景/卫星地图、500m/1km 步行生活圈雷达及以下 9 大核心尽调维度：
-        </p>
-      </div>
-      <!-- 9 大核心尽调维度总览矩阵 -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 text-left">
-        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/70">
-          <div class="flex items-center gap-2 text-xs font-bold text-indigo-700">
-            <span class="px-2 py-0.5 rounded bg-indigo-100">01</span>
-            <span>公校学区匹配 (Catchment)</span>
-          </div>
-          <p class="text-xs text-slate-600 mt-1.5">精准核对小学与中学学区归属、双学区状态与直线距离。</p>
-        </div>
-
-        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/70">
-          <div class="flex items-center gap-2 text-xs font-bold text-amber-700">
-            <span class="px-2 py-0.5 rounded bg-amber-100">02</span>
-            <span>土地规划与风险红线</span>
-          </div>
-          <p class="text-xs text-slate-600 mt-1.5">解析 GRZ/NRZ/RGZ 规划分区及 HO 文物、LSIO 洪水、BMO 山火叠加层。</p>
-        </div>
-
-        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/70">
-          <div class="flex items-center gap-2 text-xs font-bold text-emerald-700">
-            <span class="px-2 py-0.5 rounded bg-emerald-100">03</span>
-            <span>交通与华人生活便利</span>
-          </div>
-          <p class="text-xs text-slate-600 mt-1.5">测算最近火车站、购物中心、华人超市距离及 ABS 社区人口结构。</p>
-        </div>
-
-        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/70">
-          <div class="flex items-center gap-2 text-xs font-bold text-rose-700">
-            <span class="px-2 py-0.5 rounded bg-rose-100">04</span>
-            <span>治安与入室盗窃分析</span>
-          </div>
-          <p class="text-xs text-slate-600 mt-1.5">对比大墨尔本均值，拆解入室盗窃率（Residential Burglary）与安防要点。</p>
-        </div>
-
-        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/70">
-          <div class="flex items-center gap-2 text-xs font-bold text-orange-700">
-            <span class="px-2 py-0.5 rounded bg-orange-100">05</span>
-            <span>附近公屋与社会住房分布</span>
-          </div>
-          <p class="text-xs text-slate-600 mt-1.5">对比社会住房占比（均值 2.9%）及 500m / 1km 步行圈公屋邻近扫描。</p>
-        </div>
-
-        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/70">
-          <div class="flex items-center gap-2 text-xs font-bold text-cyan-700">
-            <span class="px-2 py-0.5 rounded bg-cyan-100">06</span>
-            <span>周边已公开开发项目情况</span>
-          </div>
-          <p class="text-xs text-slate-600 mt-1.5">追踪所在市政厅公开 Planning Permit 批文、施工距离与采光停车影响。</p>
-        </div>
-
-        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/70">
-          <div class="flex items-center gap-2 text-xs font-bold text-blue-700">
-            <span class="px-2 py-0.5 rounded bg-blue-100">07</span>
-            <span>该区域过去 10 年交易统计</span>
-          </div>
-          <p class="text-xs text-slate-600 mt-1.5">统计目标 Suburb 在 2016–2026 年间的年度中位价走势、十年累计涨幅及年均成交量。</p>
-        </div>
-
-        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/70">
-          <div class="flex items-center gap-2 text-xs font-bold text-violet-700">
-            <span class="px-2 py-0.5 rounded bg-violet-100">08</span>
-            <span>市场估价</span>
-          </div>
-          <p class="text-xs text-slate-600 mt-1.5">查询至少 3 家澳洲主流估价平台，仅展示成功检索到的独立估价与直达链接。</p>
-        </div>
-
-        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/70">
-          <div class="flex items-center gap-2 text-xs font-bold text-teal-700">
-            <span class="px-2 py-0.5 rounded bg-teal-100">09</span>
-            <span>租金预估与投资收益精算器</span>
-          </div>
-          <p class="text-xs text-slate-600 mt-1.5">自定义买入价、周租、LVR 与利率，实时测算毛/净回报率及月度现金流。</p>
-        </div>
-      </div>
-
-      <!-- 首页显眼 AI 自动截取免责条款 -->
-      <div class="mt-6 p-4 sm:p-5 rounded-2xl bg-amber-50/90 border border-amber-200 text-amber-950 text-xs leading-relaxed">
-        <div class="flex items-center gap-2 font-bold text-amber-900 mb-1">
-          <span>⚠️ 重要免责条款（AI 自动数据截取声明）</span>
-        </div>
-        <p>
-          免责声明：本工具所有房产数据均由 AI 自动检索与聚合互联网公开数据生成，受限于数据源更新延迟，平台无法逐一核实其准确性，不保证数据内容的真实性、完整性与时效性，请使用人在做出任何购房、出价或投资决定前务必自行向维州官方机构、持牌律师/过户师核实。
-        </p>
-      </div>
-    </div>
-  </section>
-
-  <!-- 主内容区（查询后展开，左右双栏布局：左侧 5 列固定地图 / 右侧 7 列卡片流） -->
-  <main id="report-main-content" class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-
-    <!-- AI 实时联网检索状态横幅 -->
-    <div id="live-ai-status-banner" class="hidden rounded-2xl border px-4 py-3 text-xs sm:text-sm flex items-center justify-between gap-3 shadow-sm transition">
-      <div class="flex items-center gap-2.5">
-        <span id="live-ai-spinner" class="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin shrink-0"></span>
-        <span id="live-ai-status-text" class="font-semibold text-blue-900">🤖 正在通过 Google Search 实时检索该房屋的学区、规划、治安、10年数据与市场估价...</span>
-      </div>
-      <span id="live-ai-badge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-100 text-blue-800 shrink-0">实时检索中</span>
-    </div>
-
-    <!-- 顶部红绿灯体检总览卡片 -->
-    <div id="summary-card" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
-      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-slate-100">
-        <div>
-          <div class="flex flex-wrap items-center gap-2">
-            <span id="prop-lga" class="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-slate-100 text-slate-700">-</span>
-            <span id="prop-coords" class="text-xs font-mono text-slate-500">-</span>
-            <span id="data-accuracy-tag" class="px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-              ✓ 已精准匹配 Suburb 与维州邮编
-            </span>
-            <button onclick="resetToEmptyState()" class="px-2.5 py-0.5 rounded-md text-[11px] font-medium bg-slate-100 hover:bg-slate-200 text-slate-600 transition">
-              清空重置
-            </button>
-          </div>
-          <h2 id="prop-address" class="text-lg sm:text-2xl font-bold text-slate-900 mt-1.5">-</h2>
-          <p id="prop-tagline" class="text-xs sm:text-sm text-slate-600 mt-1">-</p>
-        </div>
-
-        <!-- 综合体检灯号徽章 -->
-        <div id="overall-badge-box" class="flex items-center gap-3.5 px-4 py-3 rounded-2xl bg-emerald-50 border border-emerald-200 shrink-0">
-          <div id="overall-light" class="w-11 h-11 rounded-xl bg-emerald-500 text-white flex items-center justify-center shadow-sm">
-            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-            </svg>
-          </div>
-          <div>
-            <div id="overall-sub-label" class="text-xs font-medium text-emerald-800">综合尽调评级</div>
-            <div id="overall-status-text" class="text-base sm:text-lg font-bold text-emerald-900">绿灯推荐 · 优质低风险</div>
-          </div>
-        </div>
-      </div>
-
-      <!-- 4 个核心维度速览指示灯 -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 pt-5">
-        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-100 flex items-start gap-3">
-          <span id="dot-school" class="w-3 h-3 rounded-full bg-indigo-500 mt-1.5 shrink-0"></span>
-          <div>
-            <div class="text-xs text-slate-500 font-medium">公校学区匹配</div>
-            <div id="glance-school" class="text-sm font-bold text-slate-800 mt-0.5">-</div>
-          </div>
-        </div>
-        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-100 flex items-start gap-3">
-          <span id="dot-planning" class="w-3 h-3 rounded-full bg-emerald-500 mt-1.5 shrink-0"></span>
-          <div>
-            <div class="text-xs text-slate-500 font-medium">土地规划与红线</div>
-            <div id="glance-planning" class="text-sm font-bold text-slate-800 mt-0.5">-</div>
-          </div>
-        </div>
-        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-100 flex items-start gap-3">
-          <span id="dot-transport" class="w-3 h-3 rounded-full bg-red-500 mt-1.5 shrink-0"></span>
-          <div>
-            <div class="text-xs text-slate-500 font-medium">轨道交通与购物</div>
-            <div id="glance-transport" class="text-sm font-bold text-slate-800 mt-0.5">-</div>
-          </div>
-        </div>
-        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-100 flex items-start gap-3">
-          <span id="dot-valuation" class="w-3 h-3 rounded-full bg-violet-500 mt-1.5 shrink-0"></span>
-          <div>
-            <div class="text-xs text-slate-500 font-medium">市场估价</div>
-            <div id="glance-valuation" class="text-sm font-bold text-slate-800 mt-0.5">-</div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- 左右双栏主体：左侧固定地图与生活圈雷达 (5 列) / 右侧 9 大尽调卡片流 (7 列) -->
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-
-      <!-- 左侧：固定交互地图栏 (5 列) -->
-      <div class="lg:col-span-5 lg:sticky lg:top-20 space-y-4">
-        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-          <!-- 地图头部栏 -->
-          <div class="px-4 py-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 bg-slate-50/90">
-            <div class="inline-flex rounded-xl bg-slate-200/80 p-1 text-xs">
-              <button onclick="switchLeftPanelMode('gmap')" id="tab-mode-gmap" class="px-2.5 py-1 rounded-lg font-bold bg-white text-blue-700 shadow-sm transition">
-                🗺️ Google 真实地图
-              </button>
-              <button onclick="switchLeftPanelMode('radar')" id="tab-mode-radar" class="px-2.5 py-1 rounded-lg font-medium text-slate-600 hover:text-slate-900 transition">
-                📡 500m/1km 雷达
-              </button>
-            </div>
-
-            <a id="google-streetview-link" href="https://www.google.com/maps" target="_blank" rel="noopener noreferrer"
-               class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 transition">
-              <span>街景实景 ↗</span>
-            </a>
-          </div>
-
-          <!-- Google 地图子控制栏 -->
-          <div id="gmap-controls-bar" class="px-3.5 py-2.5 bg-white border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div class="inline-flex rounded-xl bg-slate-100 p-1">
-              <button onclick="setGoogleMapType('m')" id="btn-gmap-road" class="px-2.5 py-1 rounded-lg font-semibold bg-white text-blue-700 shadow-sm transition">
-                街道图
-              </button>
-              <button onclick="setGoogleMapType('k')" id="btn-gmap-sat" class="px-2.5 py-1 rounded-lg font-medium text-slate-600 hover:text-slate-900 transition">
-                卫星航拍
-              </button>
-            </div>
-
-            <div class="inline-flex items-center gap-1">
-              <button onclick="setGoogleMapZoom(18)" id="btn-zoom-18" class="px-2 py-1 rounded-lg font-medium bg-slate-100 hover:bg-blue-50 text-slate-700 transition">
-                屋顶
-              </button>
-              <button onclick="setGoogleMapZoom(15)" id="btn-zoom-15" class="px-2 py-1 rounded-lg font-semibold bg-blue-600 text-white transition">
-                街区
-              </button>
-              <button onclick="setGoogleMapZoom(12)" id="btn-zoom-12" class="px-2 py-1 rounded-lg font-medium bg-slate-100 hover:bg-blue-50 text-slate-700 transition">
-                区域
-              </button>
-            </div>
-          </div>
-
-          <!-- 视口容器：包含 Google Maps Iframe 与 步行生活圈雷达 SVG -->
-          <div class="map-viewport-box">
-            <!-- 视图 A：Google 地图实时嵌入 -->
-            <iframe
-              id="google-map-iframe"
-              class="gmap-iframe"
-              loading="lazy"
-              referrerpolicy="no-referrer-when-downgrade"
-              src="about:blank">
-            </iframe>
-
-            <!-- 视图 B：步行生活圈空间雷达 -->
-            <div id="radar-view-container" class="hidden w-full h-full bg-slate-900 text-white relative flex flex-col items-center justify-center p-3">
-              <!-- 雷达图层叠加开关：公校学区 + 规划分区 + 公屋热区 + 开发项目 -->
-              <div class="absolute top-3 left-3 right-3 z-10 flex flex-wrap items-center justify-center gap-1.5">
-                <button onclick="toggleRadarLayer('school')" id="btn-toggle-school-radar" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-semibold bg-indigo-500/25 text-indigo-200 border border-indigo-400/40 transition">
-                  <span class="w-1.5 h-1.5 rounded-full bg-indigo-400"></span>
-                  <span>学区边界</span>
-                </button>
-                <button onclick="toggleRadarLayer('zone')" id="btn-toggle-zone-radar" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-semibold bg-emerald-500/25 text-emerald-200 border border-emerald-400/40 transition">
-                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                  <span>规划分区</span>
-                </button>
-                <button onclick="toggleRadarLayer('social')" id="btn-toggle-social-radar" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-semibold bg-rose-500/25 text-rose-200 border border-rose-400/40 transition">
-                  <span class="w-1.5 h-1.5 rounded-full bg-rose-400"></span>
-                  <span>公屋热区</span>
-                </button>
-                <button onclick="toggleRadarLayer('dev')" id="btn-toggle-dev-radar" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-semibold bg-cyan-500/25 text-cyan-200 border border-cyan-400/40 transition">
-                  <span class="w-1.5 h-1.5 rounded-full bg-cyan-400"></span>
-                  <span>开发批文</span>
-                </button>
-              </div>
-
-              <svg id="radar-svg" viewBox="0 0 600 440" class="w-full h-full max-h-[420px] select-none">
-                <defs>
-                  <radialGradient id="radarGrad" cx="50%" cy="50%" r="50%">
-                    <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.22" />
-                    <stop offset="70%" stop-color="#1e293b" stop-opacity="0.08" />
-                    <stop offset="100%" stop-color="#0f172a" stop-opacity="0" />
-                  </radialGradient>
-                </defs>
-                <!-- 规划分区网格层 -->
-                <g id="radar-zone-layer">
-                  <rect x="65" y="45" width="470" height="350" rx="28" fill="rgba(16,185,129,0.04)" stroke="#10b981" stroke-width="1" stroke-dasharray="8 6" />
-                  <text id="radar-zone-label" x="80" y="65" fill="#6ee7b7" font-size="10" font-weight="600">规划分区：GRZ1</text>
-                </g>
-                <!-- 学区边界层 -->
-                <g id="radar-school-layer">
-                  <polygon points="110,85 485,95 505,345 125,360" fill="rgba(99,102,241,0.06)" stroke="#818cf8" stroke-width="1.2" stroke-dasharray="5 4" />
-                  <text x="492" y="88" text-anchor="end" fill="#a5b4fc" font-size="10" font-weight="600">公校 Catchment 边界</text>
-                </g>
-
-                <circle cx="300" cy="220" r="190" fill="url(#radarGrad)" stroke="#334155" stroke-width="1" stroke-dasharray="4 4" />
-                <circle cx="300" cy="220" r="155" fill="rgba(59,130,246,0.06)" stroke="#3b82f6" stroke-width="1.5" stroke-dasharray="6 4" />
-                <text x="300" y="60" text-anchor="middle" fill="#93c5fd" font-size="11" font-weight="600">1.0 km 生活圈 (步行约 12-15 分钟)</text>
-                <circle cx="300" cy="220" r="82" fill="rgba(16,185,129,0.10)" stroke="#10b981" stroke-width="1.5" stroke-dasharray="4 3" />
-                <text x="300" y="132" text-anchor="middle" fill="#6ee7b7" font-size="11" font-weight="600">500 m 核心圈 (步行约 6 分钟)</text>
-
-                <!-- 公屋/社会住房缓冲图层 -->
-                <g id="radar-social-housing-layer"></g>
-                <!-- 周边公开开发项目图层 -->
-                <g id="radar-dev-projects-layer"></g>
-                <!-- 动态连线与可点击节点层 -->
-                <g id="radar-nodes-layer"></g>
-
-                <!-- 中心目标房产脉冲标记 -->
-                <circle cx="300" cy="220" r="18" fill="#ef4444" class="pulse-ring" />
-                <circle cx="300" cy="220" r="8" fill="#ef4444" stroke="#ffffff" stroke-width="2.5" />
-                <rect x="210" y="236" width="180" height="24" rx="6" fill="#0f172a" fill-opacity="0.88" stroke="#475569" stroke-width="1" />
-                <text id="radar-center-label" x="300" y="252" text-anchor="middle" fill="#f8fafc" font-size="11" font-weight="700">目标房产位置</text>
-              </svg>
-
-              <div id="radar-poi-toast" class="absolute bottom-2.5 left-3 right-3 flex flex-wrap items-center justify-between gap-1.5 text-[10px] text-slate-200 bg-slate-800/95 px-3 py-1.5 rounded-xl border border-slate-700">
-                <div class="flex flex-wrap items-center gap-2">
-                  <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-red-500 inline-block"></span>目标房产</span>
-                  <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-400 inline-block"></span>车站</span>
-                  <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-indigo-400 inline-block"></span>公校</span>
-                  <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-500 inline-block"></span>公屋</span>
-                  <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-cyan-400 inline-block"></span>开发项目</span>
-                </div>
-                <span class="text-slate-400">点击图标查看详情</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- 地图底部快捷定位 -->
-          <div class="px-4 py-2.5 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
-            <div class="flex items-center gap-2.5">
-              <button onclick="focusNearbyKeyword('train station')" class="text-red-600 hover:underline font-semibold">🚉 火车站</button>
-              <span>·</span>
-              <button onclick="focusNearbyKeyword('school')" class="text-indigo-600 hover:underline font-semibold">🎓 公校</button>
-              <span>·</span>
-              <button onclick="focusNearbyKeyword('supermarket asian grocery')" class="text-amber-700 hover:underline font-semibold">🛒 亚超/商圈</button>
-            </div>
-            <button onclick="resetGoogleMapCenter()" class="text-blue-600 hover:underline font-semibold">回到目标房产</button>
-          </div>
-        </div>
-
-        <!-- 左侧地图下方空白区：过户服务专属提示卡片 -->
-        <div class="bg-gradient-to-br from-blue-600 to-indigo-700 rounded-2xl p-4 text-white shadow-sm space-y-2.5">
-          <div class="flex items-center gap-2.5">
-            <span class="text-xl">⚖️</span>
-            <div class="text-sm font-bold leading-snug">如果需要过户服务，可以联系 Terry（添加微信：Terryatau）</div>
-          </div>
-          <p class="text-[11px] text-blue-100 leading-relaxed">
-            专业协助审阅合同与 Section 32 卖家声明，把关地役权、限制性契约及交割全流程。
-          </p>
-          <button onclick="copyTerryWeChat()" class="w-full py-2 px-3 rounded-xl bg-white text-blue-700 hover:bg-blue-50 font-bold text-xs transition">
-            📋 一键复制微信号：Terryatau
-          </button>
-        </div>
-      </div>
-
-      <!-- 右侧：9 大维州买家核心尽调卡片流 (7 列，统一紧凑白底圆角卡片排版) -->
-      <div class="lg:col-span-7 space-y-5">
-
-        <!-- 卡片 01：公校学区匹配 -->
-        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
-          <div class="flex items-center justify-between gap-2 pb-3.5 border-b border-slate-100">
-            <div class="flex items-center gap-2.5">
-              <div class="w-8 h-8 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold text-sm">01</div>
-              <div>
-                <h3 class="text-base font-bold text-slate-900">公校学区匹配 (School Zones)</h3>
-                <p class="text-[11px] text-slate-500">小学与中学学区归属、双学区状态与直线距离参考</p>
-              </div>
-            </div>
-            <span id="school-zone-badge" class="px-2.5 py-1 rounded-xl text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 shrink-0">
-              学区匹配
-            </span>
-          </div>
-          <div id="schools-container" class="mt-3.5 space-y-2.5"></div>
-        </div>
-
-        <!-- 卡片 02：土地与规划红线 -->
-        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
-          <div class="flex items-center justify-between gap-2 pb-3.5 border-b border-slate-100">
-            <div class="flex items-center gap-2.5">
-              <div class="w-8 h-8 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center font-bold text-sm">02</div>
-              <div>
-                <h3 class="text-base font-bold text-slate-900">土地规划与风险红线 (Planning & Overlays)</h3>
-                <p class="text-[11px] text-slate-500">Vicmap Planning 官方规划分区 (Zone) 与叠加层 (Overlays) 评估</p>
-              </div>
-            </div>
-            <span id="zone-badge" class="px-3 py-1 rounded-xl text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
-              GRZ1
-            </span>
-          </div>
-
-          <div class="mt-4 space-y-3.5">
-            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
-              <div class="flex flex-wrap items-center justify-between gap-1.5">
-                <span id="zone-title-text" class="text-xs sm:text-sm font-bold text-slate-900">-</span>
-                <span id="dev-potential-tag" class="text-[11px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-md">-</span>
-              </div>
-              <p id="zone-explanation" class="text-xs text-slate-700 mt-1.5 leading-relaxed"></p>
-            </div>
-
-            <div>
-              <div class="text-xs font-semibold text-slate-500 mb-2">规划叠加层核查（Planning Overlays）</div>
-              <div id="overlays-container" class="space-y-2"></div>
-            </div>
-
-            <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 bg-slate-50 px-3 py-2.5 rounded-xl border border-slate-200/80">
-              <span class="font-medium">维州官方规划与区划原图核验：</span>
-              <div class="flex flex-wrap gap-2.5 font-semibold">
-                <a href="https://mapshare.vic.gov.au/vicplan/" target="_blank" rel="noopener noreferrer" class="text-blue-700 hover:underline">VicPlan 官方规划地图 ↗</a>
-                <span>·</span>
-                <a href="https://www.planning.vic.gov.au/schemes-and-amendments/browse-planning-schemes" target="_blank" rel="noopener noreferrer" class="text-amber-700 hover:underline">维州规划法规库 ↗</a>
-              </div>
-            </div>
-
-            <div class="flex items-start gap-2 p-3 rounded-xl bg-blue-50/70 border border-blue-100 text-[11px] text-blue-900 leading-relaxed">
-              <svg class="w-4 h-4 text-blue-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-              <div>
-                <strong>过户师提示：</strong>签约前请核查 Section 32 中的 Title Plan，确认后院或侧院是否存在排污管线地役权（Easement）或开发商限制性契约（Covenant）。如果需要过户服务，可以联系 Terry（添加微信：Terryatau）。
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- 卡片 03：交通与华人生活便利 -->
-        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
-          <div class="flex items-center justify-between gap-2 pb-3.5 border-b border-slate-100">
-            <div class="flex items-center gap-2.5">
-              <div class="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-sm">03</div>
-              <div>
-                <h3 class="text-base font-bold text-slate-900">交通与华人生活便利</h3>
-                <p class="text-[11px] text-slate-500">PTV 车站 · 购物亚超 · ABS 人口结构</p>
-              </div>
-            </div>
-            <span class="px-2.5 py-1 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
-              生活圈
-            </span>
-          </div>
-
-          <div id="transit-container" class="mt-3.5 divide-y divide-slate-100 border border-slate-200/80 rounded-xl overflow-hidden"></div>
-          <div id="demographics-container" class="mt-3.5"></div>
-        </div>
-
-        <!-- 卡片 04：治安与入室盗窃分析 -->
-        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
-          <div class="flex items-center justify-between gap-2 pb-3.5 border-b border-slate-100">
-            <div class="flex items-center gap-2.5">
-              <div class="w-8 h-8 rounded-lg bg-rose-100 text-rose-700 flex items-center justify-center font-bold text-sm">04</div>
-              <div>
-                <h3 class="text-base font-bold text-slate-900">治安与入室盗窃分析</h3>
-                <p id="crime-subtitle-date" class="text-[11px] text-slate-500">CSA 维州犯罪统计局 · 入室盗窃 / 车辆 / 安防核查</p>
-              </div>
-            </div>
-            <span id="crime-risk-badge" class="px-2.5 py-1 rounded-xl text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200 shrink-0">
-              -
-            </span>
-          </div>
-
-          <div id="crime-analysis-container" class="mt-3.5 space-y-3.5"></div>
-        </div>
-
-        <!-- 卡片 05：附近公屋与社会住房分布 -->
-        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
-          <div class="flex items-center justify-between gap-2 pb-3.5 border-b border-slate-100">
-            <div class="flex items-center gap-2.5">
-              <div class="w-8 h-8 rounded-lg bg-orange-100 text-orange-700 flex items-center justify-center font-bold text-sm">05</div>
-              <div>
-                <h3 class="text-base font-bold text-slate-900">附近公屋与社会住房分布</h3>
-                <p class="text-[11px] text-slate-500">Homes Victoria & ABS 社区住房占比 · 500m/1km 邻近度</p>
-              </div>
-            </div>
-            <span id="social-housing-badge" class="px-2.5 py-1 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
-              -
-            </span>
-          </div>
-
-          <div id="social-housing-container" class="mt-3.5 space-y-3.5"></div>
-        </div>
-
-        <!-- 卡片 06：周边已公开开发项目情况 -->
-        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
-          <div class="flex items-center justify-between gap-2 pb-3.5 border-b border-slate-100">
-            <div class="flex items-center gap-2.5">
-              <div class="w-8 h-8 rounded-lg bg-cyan-100 text-cyan-700 flex items-center justify-center font-bold text-sm">06</div>
-              <div>
-                <h3 class="text-base font-bold text-slate-900">周边已公开开发项目情况</h3>
-                <p class="text-[11px] text-slate-500">Council Planning Register 公开规划批文 · 采光/停车/施工影响</p>
-              </div>
-            </div>
-            <span id="dev-projects-badge" class="px-2.5 py-1 rounded-xl text-xs font-bold bg-cyan-50 text-cyan-700 border border-cyan-200 shrink-0">
-              -
-            </span>
-          </div>
-
-          <div id="dev-projects-container" class="mt-3.5 space-y-3"></div>
-        </div>
-
-        <!-- 卡片 07：该区域过去10年交易统计 (2016–2026) -->
-        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
-          <div class="flex items-center justify-between gap-2 pb-3.5 border-b border-slate-100">
-            <div class="flex items-center gap-2.5">
-              <div class="w-8 h-8 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center font-bold text-sm">07</div>
-              <div>
-                <h3 class="text-base font-bold text-slate-900">该区域过去 10 年交易统计 (2016–2026)</h3>
-                <p id="sales-subtitle-addr" class="text-[11px] text-slate-500">统计所属 Suburb 近 10 年年度中位价走势、累计涨幅与成交活跃度</p>
-              </div>
-            </div>
-            <span id="sales-growth-badge" class="px-2.5 py-1 rounded-xl text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
-              -
-            </span>
-          </div>
-
-          <div id="sales-history-container" class="mt-3.5 space-y-3.5"></div>
-        </div>
-
-        <!-- 卡片 08：多机构公开市场估价对比 (AVM) -->
-        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
-          <div class="flex items-center justify-between gap-2 pb-3.5 border-b border-slate-100">
-            <div class="flex items-center gap-2.5">
-              <div class="w-8 h-8 rounded-lg bg-violet-100 text-violet-700 flex items-center justify-center font-bold text-sm">08</div>
-              <div>
-                <h3 class="text-base font-bold text-slate-900">市场估价</h3>
-                <p id="avm-subtitle-addr" class="text-[11px] text-slate-500">检索至少 3 家主流估价平台 · 仅显示有公开数据的估价与链接</p>
-              </div>
-            </div>
-            <span id="avm-confidence-badge" class="px-2.5 py-1 rounded-xl text-xs font-bold bg-violet-50 text-violet-700 border border-violet-200 shrink-0">
-              多源交叉核验
-            </span>
-          </div>
-
-          <div id="avm-valuation-container" class="mt-3.5 space-y-3.5"></div>
-        </div>
-
-        <!-- 卡片 09：租金预估与投资收益精算器 -->
-        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
-          <div class="flex items-center justify-between gap-2 pb-3.5 border-b border-slate-100">
-            <div class="flex items-center gap-2.5">
-              <div class="w-8 h-8 rounded-lg bg-teal-100 text-teal-700 flex items-center justify-center font-bold text-sm">09</div>
-              <div>
-                <h3 class="text-base font-bold text-slate-900">租金预估与投资收益测算</h3>
-                <p class="text-[11px] text-amber-700 font-medium">提示：需要手动输入相关数值</p>
-              </div>
-            </div>
-            <span id="yield-gross-badge" class="px-2.5 py-1 rounded-xl text-xs font-bold bg-teal-50 text-teal-700 border border-teal-200 shrink-0">
-              -
-            </span>
-          </div>
-
-          <div id="rental-yield-container" class="mt-3.5 space-y-3.5"></div>
-        </div>
-
-        <!-- 实用工具栏：Section 32 核查清单与一键微信分享 -->
-        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
-          <div class="flex items-center justify-between gap-2 pb-3.5 border-b border-slate-100">
-            <div class="flex items-center gap-2.5">
-              <div class="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center font-bold text-sm">📋</div>
-              <div>
-                <h3 class="text-base font-bold text-slate-900">Section 32 核查清单与微信报告导出</h3>
-                <p class="text-[11px] text-slate-500">看房现场快速勾选并一键复制包含全部 9 大维度的中文报告</p>
-              </div>
-            </div>
-          </div>
-
-          <div id="inline-checklist-preview" class="mt-3.5 space-y-2"></div>
-
-          <div class="mt-4 grid grid-cols-2 gap-2.5">
-            <button onclick="openChecklistModal()" class="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-xs transition flex items-center justify-center gap-1.5">
-              <span>📋 展开全部 6 项核查</span>
-            </button>
-            <button onclick="copyWeChatSummary()" class="py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs transition flex items-center justify-center gap-1.5">
-              <span>📤 一键复制微信分析摘要</span>
-            </button>
-          </div>
-
-          <!-- 报告底部过户服务提示 -->
-          <div class="mt-3.5 p-3.5 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-between gap-2 text-xs text-blue-900">
-            <span>⚖️ <strong>如果需要过户服务，可以联系 Terry（添加微信：Terryatau）</strong></span>
-            <button onclick="copyTerryWeChat()" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white font-semibold text-[11px] shrink-0 hover:bg-blue-700 transition">
-              复制微信
-            </button>
-          </div>
-        </div>
-
-      </div>
-    </div>
-  </main>
-
-  <!-- 页脚 -->
-  <footer class="bg-white border-t border-slate-200 py-6 px-4 sm:px-6 lg:px-8 mt-10">
-    <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
-      <div class="font-medium text-slate-700">© 2026 Terry的房产检索工具 · 如果需要过户服务，可以联系 Terry（添加微信：Terryatau）</div>
-      <div class="text-center sm:text-right max-w-2xl">
-        免责声明：本工具所有房产数据均由 AI 自动检索与聚合互联网公开数据生成，受限于数据源更新延迟，平台无法逐一核实其准确性，不保证数据内容的真实性、完整性与时效性，请使用人在做出任何购房、出价或投资决定前务必自行向维州官方机构、持牌律师/过户师核实。
-      </div>
-    </div>
-  </footer>
-
-  <!-- 弹窗：完整 Section 32 核查清单 -->
-  <div id="checklist-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden">
-      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-        <div>
-          <h3 class="font-bold text-slate-900 text-base">维州买房 Section 32 与看房避坑清单</h3>
-          <p class="text-xs text-slate-500 mt-0.5">如果需要过户服务，可以联系 Terry（添加微信：Terryatau）</p>
-        </div>
-        <button onclick="closeChecklistModal()" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600">✕</button>
-      </div>
-      <div class="p-5 space-y-3 max-h-[65vh] overflow-y-auto" id="checklist-items"></div>
-      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between">
-        <span id="checklist-progress-text" class="text-xs font-medium text-slate-600">已完成 0 / 6 项核查</span>
-        <div class="flex gap-2">
-          <button onclick="copyWeChatSummary()" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white transition">复制完整尽调摘要</button>
-          <button onclick="closeChecklistModal()" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white border border-slate-200 hover:bg-slate-100 text-slate-700">完成</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- 底部 Toast 消息提示 -->
-  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 hidden bg-slate-900 text-white px-4 py-2.5 rounded-xl shadow-xl text-xs sm:text-sm font-medium flex items-center gap-2">
-    <svg class="w-4 h-4 text-emerald-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-      <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-    </svg>
-    <span id="toast-message">操作成功</span>
-  </div>
-
-  <script>
     // =========================================================================
-    // 1. 全局状态、维州规划字典与全维州城镇精确空间库
+    // 1. 全局状态、维州规划字典与维州城镇地理坐标索引（零虚构，仅用于精确邮编与坐标定位）
     // =========================================================================
     let currentAnalysis = null;
     let currentMapType = 'm';
@@ -792,660 +23,159 @@
 
     const VIC_BBOX = { minLng: 140.96, minLat: -39.16, maxLng: 149.98, maxLat: -33.98 };
 
-    // 防止大区泛称覆盖精确 Suburb
     const GENERIC_METRO_NAMES = new Set([
       'melbourne', 'greater melbourne', 'city of melbourne', 'victoria', 'vic', 'australia'
     ]);
 
-    // 维州规划分区字典
+    // 维州规划分区法规释义字典（官方规划条例标准定义）
     const ZONE_DICT = {
       GRZ: {
         title: '常规住宅区 (General Residential Zone)',
-        potential: '可开发双拼/联排 (STCA)',
+        potential: '常规住宅分区 (STCA)',
         level: 'green',
-        desc: '墨尔本最主流的家庭住宅分区，允许单套独栋住宅或申请一分二/一分三联排别墅（一般限高 11 米/3 层，需符合花园面积比例及邻里遮光规范）。'
+        desc: '维州主流住宅分区，允许单套独栋住宅或按规划许可申请联排开发（常规限高 11 米/3 层，具体退界与覆盖率需核对所在市政厅 Schedule）。'
       },
       NRZ: {
         title: '邻里保护住宅区 (Neighbourhood Residential Zone)',
-        potential: '低密度自住保护 · 限高 9 米',
+        potential: '低密度邻里保护 · 常规限高 9 米',
         level: 'green',
-        desc: '严格限制高密度推倒重建，建筑限高通常为 9 米（2 层），侧重保护传统绿树成荫的静谧街道风貌，适合追求稳定邻里环境的自住家庭。'
+        desc: '侧重保护传统低密度街道风貌，常规建筑限高 9 米（2 层），具体限制条款以所在市政厅 Planning Scheme Schedule 为准。'
       },
       RGZ: {
         title: '高密度住宅增长区 (Residential Growth Zone)',
-        potential: '中高密度开发潜力区 (最高 13.5m+)',
+        potential: '中高密度增长分区 (最高 13.5m+)',
         level: 'yellow',
-        desc: '靠近火车站或核心商圈，鼓励开发 3–4 层精品公寓或密集联排；地块升值潜力较高，但需留意左右邻居未来推倒建高楼对采光与隐私的影响。'
+        desc: '通常位于火车站或商圈周边，允许中高密度公寓或联排开发，建议同步核查邻近地块规划许可。'
       },
       UGZ: {
         title: '城市增长区 (Urban Growth Zone)',
-        potential: '现代总体规划新区 (PSP)',
+        potential: '总体规划新区 (PSP)',
         level: 'green',
-        desc: '位于墨尔本外环新兴卫星城总体规划区（Precinct Structure Plan），路网宽阔、公园与学校配套按现代标准同步建设，房屋房龄普遍较新。'
+        desc: '位于维州外环总体规划区（Precinct Structure Plan），基础设施与路网按现代规划标准分期建设。'
       },
       C1Z: {
         title: '商业核心一区 (Commercial 1 Zone)',
-        potential: '商住混合高密度中心区',
+        potential: '商住混合中心分区',
         level: 'yellow',
-        desc: '位于核心商业步行街或市中心区域，允许高层商住综合体开发，生活交通极度便利但人流嘈杂，公寓需重点关注物业费与车位配比。'
+        desc: '位于商业核心街道或中心区，允许商住混合用途。'
+      },
+      MUZ: {
+        title: '混合用途区 (Mixed Use Zone)',
+        potential: '住宅与商业混合分区',
+        level: 'yellow',
+        desc: '允许住宅与兼容商业/办公用途混合开发。'
+      },
+      LDRZ: {
+        title: '低密度住宅区 (Low Density Residential Zone)',
+        potential: '大占地低密度住宅区',
+        level: 'green',
+        desc: '大占地低密度居住分区，对污水排放与地块最小分割面积有严格限制。'
       }
     };
 
-    // 维州规划叠加层字典
+    // 维州规划叠加层法规释义字典
     const OVERLAY_DICT = {
       HO: {
         title: '文物古迹保护叠加层 (Heritage Overlay)',
-        advice: '外立面改造、加建二楼或拆除重建均需申请严苛的文物规划许可，翻新成本高且周期长，但周边历史街区风貌极受保护。',
+        advice: '外立面改造、加建或拆除重建均需申请文物规划许可，建议核查具体 HO 编号附表。',
         risk_level: 'red'
       },
       LSIO: {
         title: '淹没风险叠加层 (Land Subject to Inundation)',
-        advice: '暴雨或百年一遇洪水期间存在地表积水风险，新建或加建需抬高地基标高（FSL），且房屋建筑保险（Building Insurance）保费可能显著上浮。',
+        advice: '存在地表洪水淹没风险管控，新建或加建需经水务部门审批地面标高，建议询价房屋建筑保险。',
         risk_level: 'red'
       },
       SBO: {
         title: '暴雨径流叠加层 (Special Building Overlay)',
-        advice: '地处市政主排水管道径流路径上，改扩建需经 Melbourne Water 审批地面最低标高，看房时务必检查屋檐排水槽及地基防潮状况。',
+        advice: '位于市政主排水径流路径上，改扩建需经 Melbourne Water 审批地面最低标高。',
         risk_level: 'yellow'
       },
       BMO: {
         title: '山火管理叠加层 (Bushfire Management Overlay)',
-        advice: '靠近林区存在山火风险，任何加建必须符合高标准的山火防护等级（BAL Rating），需使用防火玻璃、金属网及预留消防水箱通道。',
+        advice: '涉及山火防护等级（BAL Rating）强制要求，新建或加建需符合防火建材与消防通道规范。',
         risk_level: 'red'
       },
       DDO: {
         title: '设计与开发叠加层 (Design & Development Overlay)',
-        advice: '对建筑高度、退界（Setback）或外立面材质有特定城市设计指引，主要影响未来推倒重建或大规模加建方案。',
+        advice: '对建筑高度、退界或外立面材质有特定城市设计指引，建议查阅对应 DDO 附表。',
         risk_level: 'yellow'
       },
       VPO: {
         title: '植被保护叠加层 (Vegetation Protection Overlay)',
-        advice: '院内特定原生大树受市政保护，砍伐或大幅修剪需提前申请 Permit，擅自砍树可能面临高额罚款。',
+        advice: '地块内受保护原生树木的砍伐或修剪需提前向市政厅申请 Permit。',
         risk_level: 'yellow'
       },
       DCPO: {
         title: '开发基建贡献叠加层 (Development Contributions Plan)',
-        advice: '新兴开发区内新建或分割地块需向市政厅缴纳社区道路与公园基建配套费（单套常规自住买卖通常已由开发商结清）。',
+        advice: '新区开发或分割地块涉及市政基建配套费征收条款。',
         risk_level: 'green'
+      },
+      ESO: {
+        title: '环境显著性叠加层 (Environmental Significance Overlay)',
+        advice: '涉及自然生态或水道保护管控，土方开挖与植被清理受限。',
+        risk_level: 'yellow'
       }
     };
 
-    // 生成区域 2016–2026 共 11 年中位价与年成交套数曲线
-    function buildArea10YearSeries(currentMedian, baseVolume = 380) {
-      const ratios = [
-        { year: '2016', factor: 0.675, volFactor: 1.08 },
-        { year: '2017', factor: 0.755, volFactor: 1.14 },
-        { year: '2018', factor: 0.785, volFactor: 0.96 },
-        { year: '2019', factor: 0.775, volFactor: 0.94 },
-        { year: '2020', factor: 0.815, volFactor: 0.88 },
-        { year: '2021', factor: 0.935, volFactor: 1.24 },
-        { year: '2022', factor: 0.965, volFactor: 1.05 },
-        { year: '2023', factor: 0.950, volFactor: 0.92 },
-        { year: '2024', factor: 0.968, volFactor: 0.97 },
-        { year: '2025', factor: 0.985, volFactor: 1.01 },
-        { year: '2026', factor: 1.000, volFactor: 1.04 }
-      ];
-      return ratios.map(r => ({
-        year: r.year,
-        median: Math.round((currentMedian * r.factor) / 1000) * 1000,
-        volume: Math.max(45, Math.round(baseVolume * r.volFactor))
-      }));
-    }
-
-    // 全维州核心 Suburb 与偏远城镇空间参考库
+    // 维州主要 Suburb 精确邮编与市政厅地理索引（不含任何猜测统计数字）
     const VIC_TOWNS_DB = [
-      {
-        suburb: 'Wyndham Vale', cn: '温德姆谷', postcode: '3024', lat: -37.8875, lng: 144.6145, lga: 'Wyndham City Council', zone: 'GRZ1', overlays: [],
-        chineseRatio: '8.5%', ownerRatio: '76%', medianIncome: '$1,980/周', doubleZone: false,
-        schools: ['Riverbend Primary School (对应公校小学 · 约1.1km)', 'Wyndham Central Secondary College (对应公校中学 · 约2.4km)'],
-        stations: ['Wyndham Vale Station (V/Line 35分钟直达CBD · 约2.2km)', 'Werribee Station (约5.8km)'],
-        markets: ['Manor Lakes Central 购物中心 (约2.3km)', 'Wyndham Vale Square 社区超市 (约1.4km)'],
-        crime: {
-          totalRate: 5739, melbAvg: 6500, burglaryRate: 645, melbBurglaryAvg: 580, motorTheftRate: 412, propertyDamageRate: 920,
-          riskLevel: 'yellow', badge: '总体低于大墨尔本均值 · 入室防盗需留意', trend: '同比微增 +3.1%',
-          note: '总体犯罪率低于大墨尔本均值，但入室盗窃（Residential Burglary）及停靠路边车辆盗窃主要集中在夜间未锁车库门或新建无人看守工地周边，成熟自住街区整体平稳。'
-        },
-        socialHousing: {
-          ratio: '2.1%', melbAvg: '2.9%', riskLevel: 'green', badge: '低于墨尔本均值',
-          dist500m: '0 处集中公屋群（仅零星散户）', dist1km: '约 880m 外存在少量社区过渡住房单元',
-          estates: ['Ison Rd / Ballan Rd 沿线零星社区住房 (约 950m)'],
-          note: '该片区为私人自住主导的成熟与现代居住区，无大型高层公屋塔楼，整体邻里结构稳定。'
-        },
-        devProjects: {
-          statusBadge: '以低密度住宅与商业配套为主',
-          projects: [
-            { permit: 'WYP14288/24', name: 'Ballan Rd 邻里商业与托儿中心扩建', dist: '约 680m', status: '已获批施工中', impact: '提升日常买菜与托儿便利度，对本街区采光无遮挡。' },
-            { permit: 'WYP13905/23', name: 'Ison Rd 48套现代联排住宅小区', dist: '约 920m', status: '规划审批通过', impact: '距目标物业近 1 公里，不影响门口路边停车与安静度。' }
-          ]
-        },
-        market: {
-          landSqm: 550,
-          avmLow: 580000, avmMid: 615000, avmHigh: 650000, weeklyRent: 460,
-          areaStats10y: buildArea10YearSeries(615000, 420),
-          valuations: [
-            { source: 'realestate.com.au (realEstimate™ / PropTrack)', mid: 605000, low: 575000, high: 640000, rent: 450, updated: '区域基准模型' },
-            { source: 'property.com.au (PropTrack 独立地块模型)', mid: 615000, low: 580000, high: 650000, rent: 455, updated: '区域基准模型' },
-            { source: 'Domain (Domain Property Profile)', mid: 625000, low: 565000, high: 685000, rent: 470, updated: '区域基准模型' }
-          ]
-        }
-      },
-      {
-        suburb: 'Glen Waverley', cn: '格伦韦弗利', postcode: '3150', lat: -37.8768, lng: 145.1645, lga: 'Monash City Council', zone: 'GRZ1', overlays: [],
-        chineseRatio: '32.4%', ownerRatio: '74%', medianIncome: '$2,350/周', doubleZone: true,
-        schools: ['Glen Waverley Secondary College (精英公校中学 · 约850m)', 'Glen Waverley Primary School (约720m)'],
-        stations: ['Glen Waverley Station (Glen Waverley 线终点站 · 约650m)', 'Syndal Station (约1.6km)'],
-        markets: ['The Glen 购物中心 (约600m)', 'Kingsway 华人美食餐饮街 (约550m)'],
-        crime: {
-          totalRate: 4410, melbAvg: 6500, burglaryRate: 495, melbBurglaryAvg: 580, motorTheftRate: 310, propertyDamageRate: 640,
-          riskLevel: 'green', badge: '显著低于墨尔本均值', trend: '同比下降 -2.4%',
-          note: '整体治安在东南区表现稳健，但高价值独栋住宅区偶有针对名表首饰的入室盗窃，建议安装可视门铃与后院感应灯。'
-        },
-        socialHousing: {
-          ratio: '1.3%', melbAvg: '2.9%', riskLevel: 'green', badge: '极低公屋占比',
-          dist500m: '0 处集中公屋群', dist1km: '0 处集中公屋群',
-          estates: ['无集中式社会住房片区'],
-          note: '典型自住与学区家庭主导的高净值社区，邻里同质性高。'
-        },
-        devProjects: {
-          statusBadge: '商圈周边适度联排更新',
-          projects: [
-            { permit: 'TPA/54812', name: 'Springvale Rd 4层精品公寓与底层商铺', dist: '约 520m', status: '建设中', impact: '靠近 Kingsway 商圈主路，内街住宅不受施工噪音干扰。' }
-          ]
-        },
-        market: {
-          landSqm: 655,
-          avmLow: 1690000, avmMid: 1785000, avmHigh: 1890000, weeklyRent: 790,
-          areaStats10y: buildArea10YearSeries(1785000, 490),
-          valuations: [
-            { source: 'realestate.com.au (realEstimate™ / PropTrack)', mid: 1765000, low: 1680000, high: 1860000, rent: 780, updated: '区域基准模型' },
-            { source: 'property.com.au (PropTrack 独立地块模型)', mid: 1785000, low: 1690000, high: 1890000, rent: 790, updated: '区域基准模型' },
-            { source: 'Domain (Domain Property Profile)', mid: 1810000, low: 1660000, high: 1960000, rent: 810, updated: '区域基准模型' }
-          ]
-        }
-      },
-      {
-        suburb: 'Box Hill', cn: '博士山', postcode: '3128', lat: -37.8189, lng: 145.1225, lga: 'Whitehorse City Council', zone: 'RGZ1', overlays: ['DDO11'],
-        chineseRatio: '38.6%', ownerRatio: '52%', medianIncome: '$1,890/周', doubleZone: true,
-        schools: ['Box Hill High School (知名公校中学 · 约950m)', 'Laburnum Primary School (约1.2km)'],
-        stations: ['Box Hill Station (Belgrave/Lilydale 快车枢纽 · 约450m)', '109 路电车总站 (直达 CBD · 约480m)'],
-        markets: ['Box Hill Central 博士山中心 (约400m)', '达成/冠亚大型华人超市 (约420m)'],
-        crime: {
-          totalRate: 6180, melbAvg: 6500, burglaryRate: 530, melbBurglaryAvg: 580, motorTheftRate: 390, propertyDamageRate: 880,
-          riskLevel: 'yellow', badge: '交通枢纽人流密集', trend: '持平 +0.5%',
-          note: '火车站及中心商圈人流密集导致零售盗窃统计较高，但周边静街独立屋入室盗窃率低于大墨尔本均值。'
-        },
-        socialHousing: {
-          ratio: '2.7%', melbAvg: '2.9%', riskLevel: 'green', badge: '接近大墨尔本均值',
-          dist500m: '0 处集中公屋群', dist1km: '约 820m 外有少量长者与社区公寓',
-          estates: ['Whitehorse Rd 东侧社区长者住房单元 (约 850m)'],
-          note: '高密度发展中心，新建商品公寓与传统自住独立屋交错分布。'
-        },
-        devProjects: {
-          statusBadge: '核心枢纽高层综合体活跃',
-          projects: [
-            { permit: 'WH/2023/619', name: 'Whitehorse Rd 28层商住综合大厦', dist: '约 410m', status: '施工中', impact: '位于商业核心区，带来繁华配套但高峰期主路车流较密。' }
-          ]
-        },
-        market: {
-          landSqm: 580,
-          avmLow: 1490000, avmMid: 1595000, avmHigh: 1710000, weeklyRent: 740,
-          areaStats10y: buildArea10YearSeries(1595000, 195),
-          valuations: [
-            { source: 'realestate.com.au (realEstimate™ / PropTrack)', mid: 1580000, low: 1485000, high: 1690000, rent: 730, updated: '区域基准模型' },
-            { source: 'property.com.au (PropTrack 独立地块模型)', mid: 1595000, low: 1490000, high: 1710000, rent: 740, updated: '区域基准模型' },
-            { source: 'Domain (Domain Property Profile)', mid: 1620000, low: 1470000, high: 1770000, rent: 760, updated: '区域基准模型' }
-          ]
-        }
-      },
-      {
-        suburb: 'Point Cook', cn: '库克角', postcode: '3030', lat: -37.8785, lng: 144.7495, lga: 'Wyndham City Council', zone: 'UGZ', overlays: [],
-        chineseRatio: '16.8%', ownerRatio: '74%', medianIncome: '$2,190/周', doubleZone: false,
-        schools: ['Alamanda K-9 College (热门九年一贯制公校 · 约1.4km)', 'Point Cook Senior Secondary College (约1.8km)'],
-        stations: ['Williams Landing Station (Werribee 线 · 约3.6km)', 'Aircraft Station (约4.2km)'],
-        markets: ['Point Cook Town Centre 购物中心 (约1.2km)', 'Featherbrook 华人超市与商圈 (约1.9km)'],
-        crime: {
-          totalRate: 4620, melbAvg: 6500, burglaryRate: 510, melbBurglaryAvg: 580, motorTheftRate: 340, propertyDamageRate: 710,
-          riskLevel: 'green', badge: '低于墨尔本均值', trend: '同比下降 -1.5%',
-          note: '西南区华裔年轻家庭聚集区，治安整体优于墨尔本均值，建议夜间停好车辆并关闭车库内门。'
-        },
-        socialHousing: {
-          ratio: '1.4%', melbAvg: '2.9%', riskLevel: 'green', badge: '极低公屋占比',
-          dist500m: '0 处集中公屋群', dist1km: '0 处集中公屋群',
-          estates: ['无集中式社会住房片区'],
-          note: '现代规划住宅小区为主，房龄较新且自住家庭比例高。'
-        },
-        devProjects: {
-          statusBadge: '基础设施与社区公园持续完善',
-          projects: [
-            { permit: 'WYP14019/24', name: 'Sneydes Rd 社区运动中心与公园升级', dist: '约 840m', status: '施工中', impact: '重大生活与休闲配套利好，提升周边住宅吸引力。' }
-          ]
-        },
-        market: {
-          landSqm: 512,
-          avmLow: 730000, avmMid: 772000, avmHigh: 815000, weeklyRent: 590,
-          areaStats10y: buildArea10YearSeries(772000, 780),
-          valuations: [
-            { source: 'realestate.com.au (realEstimate™ / PropTrack)', mid: 765000, low: 725000, high: 805000, rent: 585, updated: '区域基准模型' },
-            { source: 'property.com.au (PropTrack 独立地块模型)', mid: 772000, low: 730000, high: 815000, rent: 590, updated: '区域基准模型' },
-            { source: 'Domain (Domain Property Profile)', mid: 785000, low: 715000, high: 855000, rent: 605, updated: '区域基准模型' }
-          ]
-        }
-      },
-      {
-        suburb: 'Tarneit', cn: '塔尼特', postcode: '3029', lat: -37.8390, lng: 144.6615, lga: 'Wyndham City Council', zone: 'UGZ', overlays: ['DCPO'],
-        chineseRatio: '9.2%', ownerRatio: '75%', medianIncome: '$2,020/周', doubleZone: false,
-        schools: ['Tarneit P-9 College (约1.2km)', 'Tarneit Senior College (约1.5km)'],
-        stations: ['Tarneit Station (V/Line 28分钟直达CBD · 约1.8km)', 'Williams Landing Station (约6.5km)'],
-        markets: ['Tarneit Central 购物中心 (约1.6km)', 'Wyndham Village 购物广场 (约2.4km)'],
-        crime: {
-          totalRate: 5690, melbAvg: 6500, burglaryRate: 620, melbBurglaryAvg: 580, motorTheftRate: 405, propertyDamageRate: 890,
-          riskLevel: 'yellow', badge: '新城扩张期 · 注意夜间安防', trend: '同比微增 +2.1%',
-          note: '墨尔本发展最快的卫星城之一，总体犯罪率低于均值，但新建小区偶有入室及车库盗窃，建议安装监控与智能门锁。'
-        },
-        socialHousing: {
-          ratio: '1.6%', melbAvg: '2.9%', riskLevel: 'green', badge: '低于墨尔本均值',
-          dist500m: '0 处集中公屋群', dist1km: '0 处集中公屋群',
-          estates: ['无大型集中式公屋群'],
-          note: '全新总体规划社区为主，年轻家庭首次置业比例高。'
-        },
-        devProjects: {
-          statusBadge: '新火车站与商业中心持续扩容',
-          projects: [
-            { permit: 'WYP14410/24', name: 'Tarneit West 规划新火车站与商业中心用地', dist: '约 1.1km', status: '政府规划推进中', impact: '重大交通基建利好，长期提升通勤便利度与资产流动性。' }
-          ]
-        },
-        market: {
-          landSqm: 448,
-          avmLow: 620000, avmMid: 655000, avmHigh: 690000, weeklyRent: 520,
-          areaStats10y: buildArea10YearSeries(655000, 860),
-          valuations: [
-            { source: 'realestate.com.au (realEstimate™ / PropTrack)', mid: 648000, low: 615000, high: 685000, rent: 515, updated: '区域基准模型' },
-            { source: 'property.com.au (PropTrack 独立地块模型)', mid: 655000, low: 620000, high: 690000, rent: 520, updated: '区域基准模型' },
-            { source: 'Domain (Domain Property Profile)', mid: 668000, low: 605000, high: 730000, rent: 535, updated: '区域基准模型' }
-          ]
-        }
-      },
-      {
-        suburb: 'Werribee', cn: '威勒比', postcode: '3030', lat: -37.9015, lng: 144.6610, lga: 'Wyndham City Council', zone: 'GRZ1', overlays: [],
-        chineseRatio: '6.8%', ownerRatio: '65%', medianIncome: '$1,790/周', doubleZone: false,
-        schools: ['Werribee Secondary College (IB国际文凭名校 · 约1.5km)', 'Werribee Primary School (约1.1km)'],
-        stations: ['Werribee Station (大都会电气化火车终点站 · 约950m)', 'Hoppers Crossing Station (约3.5km)'],
-        markets: ['Pacific Werribee 大型区域购物中心 (约3.2km)', 'Watton Street 商业美食街 (约850m)'],
-        crime: {
-          totalRate: 6410, melbAvg: 6500, burglaryRate: 635, melbBurglaryAvg: 580, motorTheftRate: 440, propertyDamageRate: 970,
-          riskLevel: 'yellow', badge: '商业中心周边常规水平', trend: '持平 +0.9%',
-          note: '西南区老牌核心重镇，靠近 Werribee River 与 Werribee Secondary College 学区的南侧街区居住品质与治安显著更优。'
-        },
-        socialHousing: {
-          ratio: '3.2%', melbAvg: '2.9%', riskLevel: 'yellow', badge: '略高于墨尔本均值',
-          dist500m: '0 处集中公屋群', dist1km: '约 850m 外有部分低层社区住房',
-          estates: ['Market Rd 周边零星社区住房单元 (约 900m)'],
-          note: '不同街道分化较明显，建议优先挑选南侧学区或河景板块。'
-        },
-        devProjects: {
-          statusBadge: '河岸商业街与医疗教育城扩容',
-          projects: [
-            { permit: 'WYP13812/23', name: 'Watton St 河畔商住综合体开发', dist: '约 720m', status: '施工中', impact: '提升主街餐饮与办公配套，增强区域租客吸引力。' }
-          ]
-        },
-        market: {
-          landSqm: 560,
-          avmLow: 590000, avmMid: 625000, avmHigh: 660000, weeklyRent: 480,
-          areaStats10y: buildArea10YearSeries(625000, 690),
-          valuations: [
-            { source: 'realestate.com.au (realEstimate™ / PropTrack)', mid: 618000, low: 585000, high: 650000, rent: 475, updated: '区域基准模型' },
-            { source: 'property.com.au (PropTrack 独立地块模型)', mid: 625000, low: 590000, high: 660000, rent: 480, updated: '区域基准模型' },
-            { source: 'Domain (Domain Property Profile)', mid: 638000, low: 575000, high: 700000, rent: 495, updated: '区域基准模型' }
-          ]
-        }
-      },
-      {
-        suburb: 'Berwick', cn: '贝里克', postcode: '3806', lat: -38.0315, lng: 145.3465, lga: 'Casey City Council', zone: 'GRZ1', overlays: ['VPO'],
-        chineseRatio: '7.4%', ownerRatio: '78%', medianIncome: '$2,150/周', doubleZone: false,
-        schools: ['Berwick Secondary College (约1.3km)', 'Berwick Primary School (约950m)'],
-        stations: ['Berwick Station (Pakenham 线快车站 · 约1.1km)', 'Beaconsfield Station (约3.2km)'],
-        markets: ['Eden Rise Village 购物中心 (约2.1km)', 'High Street Berwick 精品商业街 (约850m)'],
-        crime: {
-          totalRate: 4850, melbAvg: 6500, burglaryRate: 490, melbBurglaryAvg: 580, motorTheftRate: 330, propertyDamageRate: 690,
-          riskLevel: 'green', badge: '东南远郊高安全度板块', trend: '同比下降 -2.1%',
-          note: '东南区传统名校与绿树花园社区，自住比例高，治安表现显著优于大墨尔本平均水平。'
-        },
-        socialHousing: {
-          ratio: '1.7%', melbAvg: '2.9%', riskLevel: 'green', badge: '低于墨尔本均值',
-          dist500m: '0 处集中公屋群', dist1km: '0 处集中公屋群',
-          estates: ['无集中式社会住房片区'],
-          note: '大占地自住家庭社区，邻里环境安静优质。'
-        },
-        devProjects: {
-          statusBadge: '医疗与大学城配套持续升级',
-          projects: [
-            { permit: 'PA23-0745', name: 'Kangan Dr 医疗与专科诊所大楼', dist: '约 890m', status: '已批复施工中', impact: '吸引大量医生与高校教职工自住及租房需求。' }
-          ]
-        },
-        market: {
-          landSqm: 650,
-          avmLow: 850000, avmMid: 895000, avmHigh: 945000, weeklyRent: 610,
-          areaStats10y: buildArea10YearSeries(895000, 610),
-          valuations: [
-            { source: 'realestate.com.au (realEstimate™ / PropTrack)', mid: 885000, low: 840000, high: 935000, rent: 605, updated: '区域基准模型' },
-            { source: 'property.com.au (PropTrack 独立地块模型)', mid: 895000, low: 850000, high: 945000, rent: 610, updated: '区域基准模型' },
-            { source: 'Domain (Domain Property Profile)', mid: 910000, low: 830000, high: 990000, rent: 625, updated: '区域基准模型' }
-          ]
-        }
-      },
-      {
-        suburb: 'Doncaster', cn: '唐卡斯特', postcode: '3108', lat: -37.7852, lng: 145.1255, lga: 'Manningham City Council', zone: 'RGZ2', overlays: ['DDO8'],
-        chineseRatio: '27.8%', ownerRatio: '71%', medianIncome: '$2,180/周', doubleZone: false,
-        schools: ['Doncaster Secondary College (约920m)', 'Doncaster Primary School (约680m)'],
-        stations: ['Doncaster Park & Ride 高速巴士枢纽 (M3 直达 CBD · 约1.4km)', 'Box Hill 火车枢纽 (约3.2km)'],
-        markets: ['Westfield Doncaster 旗舰购物中心 (约450m)', '运时/大型华人超市 (约500m)'],
-        crime: {
-          totalRate: 4290, melbAvg: 6500, burglaryRate: 480, melbBurglaryAvg: 580, motorTheftRate: 305, propertyDamageRate: 610,
-          riskLevel: 'green', badge: '优于墨尔本平均水平', trend: '同比下降 -1.9%',
-          note: '整体治安良好，Westfield 商圈周边偶有车辆内财物失窃，住宅内街环境安静安全。'
-        },
-        socialHousing: {
-          ratio: '1.5%', melbAvg: '2.9%', riskLevel: 'green', badge: '低于墨尔本均值',
-          dist500m: '0 处集中公屋群', dist1km: '0 处集中公屋群',
-          estates: ['无集中式社会住房片区'],
-          note: '华人家庭与改善型买家集聚区，自住比例高。'
-        },
-        devProjects: {
-          statusBadge: 'Doncaster Hill 沿线中高层公寓带',
-          projects: [
-            { permit: 'PLN23/0412', name: 'Doncaster Rd 12层精品景观公寓项目', dist: '约 480m', status: '施工中', impact: '位于 Doncaster Hill 规划走廊内，地势较高，需确认是否遮挡北向视野。' }
-          ]
-        },
-        market: {
-          landSqm: 660,
-          avmLow: 1450000, avmMid: 1540000, avmHigh: 1640000, weeklyRent: 720,
-          areaStats10y: buildArea10YearSeries(1540000, 310),
-          valuations: [
-            { source: 'realestate.com.au (realEstimate™ / PropTrack)', mid: 1525000, low: 1440000, high: 1620000, rent: 710, updated: '区域基准模型' },
-            { source: 'property.com.au (PropTrack 独立地块模型)', mid: 1540000, low: 1450000, high: 1640000, rent: 720, updated: '区域基准模型' },
-            { source: 'Domain (Domain Property Profile)', mid: 1565000, low: 1430000, high: 1700000, rent: 735, updated: '区域基准模型' }
-          ]
-        }
-      },
-      {
-        suburb: 'Mount Waverley', cn: '韦弗利山', postcode: '3149', lat: -37.8755, lng: 145.1280, lga: 'Monash City Council', zone: 'GRZ1', overlays: [],
-        chineseRatio: '26.5%', ownerRatio: '77%', medianIncome: '$2,380/周', doubleZone: true,
-        schools: ['Mount Waverley Secondary College (知名公校中学 · 约980m)', 'Mount Waverley Primary School (约820m)'],
-        stations: ['Mount Waverley Station (Glen Waverley 线 · 约650m)', 'Jordanville Station (约1.5km)'],
-        markets: ['Mount Waverley Village 商业街与亚超 (约600m)', 'Pinewood 购物中心 (约2.2km)'],
-        crime: {
-          totalRate: 4180, melbAvg: 6500, burglaryRate: 470, melbBurglaryAvg: 580, motorTheftRate: 295, propertyDamageRate: 590,
-          riskLevel: 'green', badge: '高安全度学区社区', trend: '同比下降 -2.6%',
-          note: '传统高自住率学区板块，街区治安表现优异，适合重视教育与安静环境的家庭。'
-        },
-        socialHousing: {
-          ratio: '1.4%', melbAvg: '2.9%', riskLevel: 'green', badge: '极低公屋占比',
-          dist500m: '0 处集中公屋群', dist1km: '0 处集中公屋群',
-          estates: ['无集中式社会住房片区'],
-          note: '纯居住型低密度学区社区，邻里结构稳定。'
-        },
-        devProjects: {
-          statusBadge: '以一分二现代联排更新为主',
-          projects: [
-            { permit: 'TPA/55109', name: 'Stephensons Rd 精品低层商住翻新', dist: '约 580m', status: '已批复', impact: '位于车站商业街附近，内街住宅采光不受影响。' }
-          ]
-        },
-        market: {
-          landSqm: 675,
-          avmLow: 1620000, avmMid: 1715000, avmHigh: 1820000, weeklyRent: 760,
-          areaStats10y: buildArea10YearSeries(1715000, 440),
-          valuations: [
-            { source: 'realestate.com.au (realEstimate™ / PropTrack)', mid: 1695000, low: 1610000, high: 1795000, rent: 750, updated: '区域基准模型' },
-            { source: 'property.com.au (PropTrack 独立地块模型)', mid: 1715000, low: 1620000, high: 1820000, rent: 760, updated: '区域基准模型' },
-            { source: 'Domain (Domain Property Profile)', mid: 1740000, low: 1590000, high: 1890000, rent: 780, updated: '区域基准模型' }
-          ]
-        }
-      },
-      {
-        suburb: 'Geelong', cn: '吉朗', postcode: '3220', lat: -38.1499, lng: 144.3617, lga: 'Greater Geelong City Council', zone: 'GRZ1', overlays: [],
-        chineseRatio: '3.2%', ownerRatio: '66%', medianIncome: '$1,740/周', doubleZone: false,
-        schools: ['Matthew Flinders Girls Secondary College (约950m)', 'Geelong High School (约1.6km)'],
-        stations: ['Geelong Station (V/Line 1小时直达墨尔本南十字星站 · 约850m)', 'South Geelong Station (约1.4km)'],
-        markets: ['Westfield Geelong 购物中心 (约650m)', 'Market Square 商业中心 (约700m)'],
-        crime: {
-          totalRate: 6320, melbAvg: 6500, burglaryRate: 610, melbBurglaryAvg: 580, motorTheftRate: 430, propertyDamageRate: 980,
-          riskLevel: 'yellow', badge: '市中心商圈人流较高', trend: '持平 +0.8%',
-          note: '维州第二大城市中心区域，海滨与商圈周边人流较多，建议优先选择 Newtown 或 Geelong West 成熟自住街区。'
-        },
-        socialHousing: {
-          ratio: '3.4%', melbAvg: '2.9%', riskLevel: 'yellow', badge: '略高于维州均值',
-          dist500m: '0 处集中公屋群', dist1km: '约 790m 外有部分公共住房单元',
-          estates: ['South Geelong 车站周边社区住房单元 (约 850m)'],
-          note: '老牌区域中心城市，购房时建议实地考察具体两条街道的建筑维护状况。'
-        },
-        devProjects: {
-          statusBadge: '海滨文化区与医疗枢纽扩容',
-          projects: [
-            { permit: 'PP-812-2023', name: 'Geelong Arts & Convention Centre 文化中心二期', dist: '约 620m', status: '施工中', impact: '带动吉朗市中心就业与租赁需求，长期利好资本增值。' }
-          ]
-        },
-        market: {
-          landSqm: 540,
-          avmLow: 745000, avmMid: 790000, avmHigh: 835000, weeklyRent: 560,
-          areaStats10y: buildArea10YearSeries(790000, 145),
-          valuations: [
-            { source: 'realestate.com.au (realEstimate™ / PropTrack)', mid: 780000, low: 740000, high: 825000, rent: 550, updated: '区域基准模型' },
-            { source: 'property.com.au (PropTrack 独立地块模型)', mid: 790000, low: 745000, high: 835000, rent: 560, updated: '区域基准模型' },
-            { source: 'Domain (Domain Property Profile)', mid: 805000, low: 730000, high: 880000, rent: 575, updated: '区域基准模型' }
-          ]
-        }
-      },
-      {
-        suburb: 'Ballarat', cn: '巴拉瑞特', postcode: '3350', lat: -37.5622, lng: 143.8503, lga: 'Ballarat City Council', zone: 'GRZ1', overlays: ['HO'],
-        chineseRatio: '2.4%', ownerRatio: '69%', medianIncome: '$1,620/周', doubleZone: false,
-        schools: ['Ballarat High School (知名百年公校 · 约1.8km)', 'Pleasant Street Primary School (约1.1km)'],
-        stations: ['Ballarat Station (V/Line 直达墨尔本 CBD · 约900m)', 'Wendouree Station (约4.5km)'],
-        markets: ['Bridge Mall 商业街 (约750m)', 'Stockland Wendouree 购物中心 (约4.2km)'],
-        crime: {
-          totalRate: 6150, melbAvg: 6500, burglaryRate: 590, melbBurglaryAvg: 580, motorTheftRate: 410, propertyDamageRate: 940,
-          riskLevel: 'yellow', badge: '区域中心常规水平', trend: '持平 +0.4%',
-          note: '维州内陆核心重镇，靠近 Lake Wendouree 与医院学区的街区治安与居住品质极佳。'
-        },
-        socialHousing: {
-          ratio: '3.2%', melbAvg: '2.9%', riskLevel: 'yellow', badge: '接近维州区域均值',
-          dist500m: '0 处集中公屋群', dist1km: '约 880m 外存在零星社区住房',
-          estates: ['Ballarat East 局部社区住房点位 (约 950m)'],
-          note: '维多利亚时代历史建筑保护区较多，购买老宅需重点检查屋顶瓦片与地基防潮。'
-        },
-        devProjects: {
-          statusBadge: '车站交通枢纽与医院扩建',
-          projects: [
-            { permit: 'PLP/2023/504', name: 'Ballarat Base Hospital 医疗中心扩建工程', dist: '约 780m', status: '施工中', impact: '吸引大量医护租客群体，租赁需求稳健。' }
-          ]
-        },
-        market: {
-          landSqm: 610,
-          avmLow: 535000, avmMid: 570000, avmHigh: 605000, weeklyRent: 460,
-          areaStats10y: buildArea10YearSeries(570000, 165),
-          valuations: [
-            { source: 'realestate.com.au (realEstimate™ / PropTrack)', mid: 565000, low: 530000, high: 600000, rent: 455, updated: '区域基准模型' },
-            { source: 'property.com.au (PropTrack 独立地块模型)', mid: 570000, low: 535000, high: 605000, rent: 460, updated: '区域基准模型' },
-            { source: 'Domain (Domain Property Profile)', mid: 580000, low: 525000, high: 635000, rent: 470, updated: '区域基准模型' }
-          ]
-        }
-      },
-      {
-        suburb: 'Bendigo', cn: '本迪戈', postcode: '3550', lat: -36.7570, lng: 144.2794, lga: 'Greater Bendigo City Council', zone: 'GRZ1', overlays: ['HO'],
-        chineseRatio: '2.8%', ownerRatio: '70%', medianIncome: '$1,640/周', doubleZone: false,
-        schools: ['Bendigo Senior Secondary College (约950m)', 'Camp Hill Primary School (约750m)'],
-        stations: ['Bendigo Station (V/Line 直达墨尔本 · 约850m)', 'Epsom Station (约5.5km)'],
-        markets: ['Bendigo Marketplace 购物中心 (约800m)', 'Hargreaves Mall 商业步行街 (约650m)'],
-        crime: {
-          totalRate: 5980, melbAvg: 6500, burglaryRate: 565, melbBurglaryAvg: 580, motorTheftRate: 385, propertyDamageRate: 910,
-          riskLevel: 'green', badge: '入室盗窃低于墨尔本均值', trend: '同比微降 -1.1%',
-          note: '历史淘金名城，华人历史文化底蕴深厚，入室盗窃率低于大墨尔本平均水平。'
-        },
-        socialHousing: {
-          ratio: '3.1%', melbAvg: '2.9%', riskLevel: 'green', badge: '接近维州均值',
-          dist500m: '0 处集中公屋群', dist1km: '约 910m 外有少量社区长者公寓',
-          estates: ['Quarry Hill 周边零星社区住房 (约 950m)'],
-          note: '整体自住比例高，租金回报率在维州区域中心城市中具有较高性价比。'
-        },
-        devProjects: {
-          statusBadge: '市中心司法与商业配套更新',
-          projects: [
-            { permit: 'DS/612/2023', name: 'Hargreaves St 商业与办公综合改造', dist: '约 600m', status: '已批复', impact: '提升核心商圈活力，对周边住宅街区无负面遮挡。' }
-          ]
-        },
-        market: {
-          landSqm: 625,
-          avmLow: 530000, avmMid: 562000, avmHigh: 595000, weeklyRent: 465,
-          areaStats10y: buildArea10YearSeries(562000, 155),
-          valuations: [
-            { source: 'realestate.com.au (realEstimate™ / PropTrack)', mid: 555000, low: 525000, high: 590000, rent: 460, updated: '区域基准模型' },
-            { source: 'property.com.au (PropTrack 独立地块模型)', mid: 562000, low: 530000, high: 595000, rent: 465, updated: '区域基准模型' },
-            { source: 'Domain (Domain Property Profile)', mid: 572000, low: 520000, high: 625000, rent: 475, updated: '区域基准模型' }
-          ]
-        }
-      }
+      { suburb: 'Wyndham Vale', cn: '温德姆谷', postcode: '3024', lat: -37.8875, lng: 144.6145, lga: 'Wyndham City Council' },
+      { suburb: 'Werribee', cn: '威勒比', postcode: '3030', lat: -37.9015, lng: 144.6610, lga: 'Wyndham City Council' },
+      { suburb: 'Point Cook', cn: '库克角', postcode: '3030', lat: -37.8785, lng: 144.7495, lga: 'Wyndham City Council' },
+      { suburb: 'Tarneit', cn: '塔尼特', postcode: '3029', lat: -37.8390, lng: 144.6615, lga: 'Wyndham City Council' },
+      { suburb: 'Truganina', cn: '特鲁加尼纳', postcode: '3029', lat: -37.8260, lng: 144.7390, lga: 'Wyndham City Council' },
+      { suburb: 'Hoppers Crossing', cn: '霍珀斯交叉口', postcode: '3029', lat: -37.8810, lng: 144.7000, lga: 'Wyndham City Council' },
+      { suburb: 'Williams Landing', cn: '威廉姆斯兰丁', postcode: '3027', lat: -37.8680, lng: 144.7460, lga: 'Wyndham City Council' },
+      { suburb: 'Glen Waverley', cn: '格伦韦弗利', postcode: '3150', lat: -37.8768, lng: 145.1645, lga: 'Monash City Council' },
+      { suburb: 'Mount Waverley', cn: '韦弗利山', postcode: '3149', lat: -37.8755, lng: 145.1280, lga: 'Monash City Council' },
+      { suburb: 'Clayton', cn: '克莱顿', postcode: '3168', lat: -37.9150, lng: 145.1200, lga: 'Monash City Council' },
+      { suburb: 'Box Hill', cn: '博士山', postcode: '3128', lat: -37.8189, lng: 145.1225, lga: 'Whitehorse City Council' },
+      { suburb: 'Blackburn', cn: '布莱克本', postcode: '3130', lat: -37.8180, lng: 145.1510, lga: 'Whitehorse City Council' },
+      { suburb: 'Burwood', cn: '伯伍德', postcode: '3125', lat: -37.8500, lng: 145.1000, lga: 'Whitehorse City Council' },
+      { suburb: 'Doncaster', cn: '唐卡斯特', postcode: '3108', lat: -37.7852, lng: 145.1255, lga: 'Manningham City Council' },
+      { suburb: 'Doncaster East', cn: '东唐卡斯特', postcode: '3109', lat: -37.7750, lng: 145.1650, lga: 'Manningham City Council' },
+      { suburb: 'Templestowe', cn: '坦普尔斯托', postcode: '3106', lat: -37.7560, lng: 145.1430, lga: 'Manningham City Council' },
+      { suburb: 'Balwyn', cn: '巴尔温', postcode: '3103', lat: -37.8100, lng: 145.0800, lga: 'Boroondara City Council' },
+      { suburb: 'Balwyn North', cn: '北巴尔温', postcode: '3104', lat: -37.7910, lng: 145.0830, lga: 'Boroondara City Council' },
+      { suburb: 'Camberwell', cn: '坎伯韦尔', postcode: '3124', lat: -37.8350, lng: 145.0680, lga: 'Boroondara City Council' },
+      { suburb: 'Kew', cn: '邱区', postcode: '3101', lat: -37.8070, lng: 145.0330, lga: 'Boroondara City Council' },
+      { suburb: 'Hawthorn', cn: '霍桑', postcode: '3122', lat: -37.8220, lng: 145.0350, lga: 'Boroondara City Council' },
+      { suburb: 'Berwick', cn: '贝里克', postcode: '3806', lat: -38.0315, lng: 145.3465, lga: 'Casey City Council' },
+      { suburb: 'Narre Warren', cn: '纳里沃伦', postcode: '3805', lat: -38.0260, lng: 145.3030, lga: 'Casey City Council' },
+      { suburb: 'Clyde North', cn: '北克莱德', postcode: '3978', lat: -38.1050, lng: 145.3450, lga: 'Casey City Council' },
+      { suburb: 'Cranbourne', cn: '克兰伯恩', postcode: '3977', lat: -38.0990, lng: 145.2830, lga: 'Casey City Council' },
+      { suburb: 'Dandenong', cn: '丹德农', postcode: '3175', lat: -37.9875, lng: 145.2148, lga: 'Greater Dandenong City Council' },
+      { suburb: 'Dandenong North', cn: '北丹德农', postcode: '3175', lat: -37.9570, lng: 145.2160, lga: 'Greater Dandenong City Council' },
+      { suburb: 'Springvale', cn: '斯普林韦尔', postcode: '3171', lat: -37.9490, lng: 145.1520, lga: 'Greater Dandenong City Council' },
+      { suburb: 'Noble Park', cn: '诺布尔帕克', postcode: '3174', lat: -37.9660, lng: 145.1760, lga: 'Greater Dandenong City Council' },
+      { suburb: 'Keysborough', cn: '基斯伯勒', postcode: '3173', lat: -37.9970, lng: 145.1730, lga: 'Greater Dandenong City Council' },
+      { suburb: 'Ringwood', cn: '灵伍德', postcode: '3134', lat: -37.8150, lng: 145.2290, lga: 'Maroondah City Council' },
+      { suburb: 'Mitcham', cn: '米切姆', postcode: '3132', lat: -37.8170, lng: 145.1920, lga: 'Whitehorse City Council' },
+      { suburb: 'Wantirna South', cn: '南旺蒂纳', postcode: '3152', lat: -37.8730, lng: 145.2220, lga: 'Knox City Council' },
+      { suburb: 'Rowville', cn: '罗维尔', postcode: '3178', lat: -37.9250, lng: 145.2350, lga: 'Knox City Council' },
+      { suburb: 'Bentleigh', cn: '本特利', postcode: '3204', lat: -37.9180, lng: 145.0370, lga: 'Glen Eira City Council' },
+      { suburb: 'Bentleigh East', cn: '东本特利', postcode: '3165', lat: -37.9190, lng: 145.0630, lga: 'Glen Eira City Council' },
+      { suburb: 'Carnegie', cn: '卡内基', postcode: '3163', lat: -37.8890, lng: 145.0580, lga: 'Glen Eira City Council' },
+      { suburb: 'Brighton', cn: '布莱顿', postcode: '3186', lat: -37.9060, lng: 144.9990, lga: 'Bayside City Council' },
+      { suburb: 'South Yarra', cn: '南雅拉', postcode: '3141', lat: -37.8380, lng: 144.9910, lga: 'Stonnington City Council' },
+      { suburb: 'Toorak', cn: '图拉克', postcode: '3142', lat: -37.8410, lng: 145.0140, lga: 'Stonnington City Council' },
+      { suburb: 'Footscray', cn: '富茨克雷', postcode: '3011', lat: -37.7990, lng: 144.9000, lga: 'Maribyrnong City Council' },
+      { suburb: 'Sunshine', cn: '阳光区', postcode: '3020', lat: -37.7880, lng: 144.8320, lga: 'Brimbank City Council' },
+      { suburb: 'St Albans', cn: '圣奥尔本斯', postcode: '3021', lat: -37.7440, lng: 144.8000, lga: 'Brimbank City Council' },
+      { suburb: 'Essendon', cn: '埃森登', postcode: '3040', lat: -37.7540, lng: 144.9150, lga: 'Moonee Valley City Council' },
+      { suburb: 'Preston', cn: '普雷斯顿', postcode: '3072', lat: -37.7420, lng: 145.0080, lga: 'Darebin City Council' },
+      { suburb: 'Reservoir', cn: '水库区', postcode: '3073', lat: -37.7170, lng: 145.0070, lga: 'Darebin City Council' },
+      { suburb: 'Bundoora', cn: '邦多拉', postcode: '3083', lat: -37.7010, lng: 145.0560, lga: 'Banyule City Council' },
+      { suburb: 'Ivanhoe', cn: '艾凡赫', postcode: '3079', lat: -37.7680, lng: 145.0430, lga: 'Banyule City Council' },
+      { suburb: 'Craigieburn', cn: '克雷吉本', postcode: '3064', lat: -37.5990, lng: 144.9380, lga: 'Hume City Council' },
+      { suburb: 'Southbank', cn: '南岸', postcode: '3006', lat: -37.8260, lng: 144.9640, lga: 'Melbourne City Council' },
+      { suburb: 'Docklands', cn: '港区', postcode: '3008', lat: -37.8150, lng: 144.9460, lga: 'Melbourne City Council' },
+      { suburb: 'Carlton', cn: '卡尔顿', postcode: '3053', lat: -37.8000, lng: 144.9670, lga: 'Melbourne City Council' },
+      { suburb: 'Melbourne', cn: '墨尔本市中心', postcode: '3000', lat: -37.8136, lng: 144.9631, lga: 'Melbourne City Council' },
+      { suburb: 'Geelong', cn: '吉朗', postcode: '3220', lat: -38.1499, lng: 144.3617, lga: 'Greater Geelong City Council' },
+      { suburb: 'Ballarat', cn: '巴拉瑞特', postcode: '3350', lat: -37.5622, lng: 143.8503, lga: 'Ballarat City Council' },
+      { suburb: 'Bendigo', cn: '本迪戈', postcode: '3550', lat: -36.7570, lng: 144.2794, lga: 'Greater Bendigo City Council' }
     ];
-
-    // 已核验单套具体门牌房产真实公开档案库（含三家主流机构估价出处）
-    const VERIFIED_PROPERTY_RECORDS = {
-      '8 bligh place, wyndham vale vic 3024': {
-        isVerifiedRecord: true,
-        specs: '3 房 · 2 卫 · 2 车位 · 土地 869㎡ · 室内 158㎡ · 1994年建',
-        landSqm: 869,
-        zoneOverride: 'GRZ1',
-        schoolsOverride: [
-          'Riverbend Primary School (对应公校小学 · 约1.1km)',
-          'Wyndham Central Secondary College (对应公校中学 · 约2.4km)'
-        ],
-        avmLow: 580000,
-        avmMid: 633000,
-        avmHigh: 680000,
-        weeklyRent: 445,
-        valuations: [
-          {
-            source: 'realestate.com.au (realEstimate™ / PropTrack)',
-            mid: 620000,
-            low: 580000,
-            high: 660000,
-            rent: 425,
-            rentRange: '$375–$475/周 (约 3.6%)',
-            updated: '2026年11月',
-            note: '高置信度评估，室内装潢新旧将决定靠近 $58万 或 $66万+'
-          },
-          {
-            source: 'property.com.au (PropTrack 独立地块模型)',
-            mid: 633000,
-            low: 590000,
-            high: 680000,
-            rent: 425,
-            rentRange: '$370–$475/周',
-            updated: '2026年11月',
-            note: '折合土地单价约 $728/㎡（869㎡ 大占地显著高于本区 3 房均值）'
-          },
-          {
-            source: 'Domain (Domain Property Profile)',
-            mid: 640000,
-            low: 550000,
-            high: 730000,
-            rent: 480,
-            rentRange: '毛回报约 3.90%',
-            updated: '2026年11月',
-            note: '基于周边近 12 个月 3 房大占地独立屋成交加权测算'
-          }
-        ]
-      },
-      '15 rose ave, glen waverley vic 3150': {
-        isVerifiedRecord: true,
-        specs: '4 房 · 2 卫 · 2 车位 · 土地 658㎡ · 双学区核心街区',
-        landSqm: 658,
-        zoneOverride: 'GRZ1',
-        schoolsOverride: [
-          'Glen Waverley Primary School (对应公校小学 · 约720m)',
-          'Glen Waverley Secondary College (精英公校中学 · 约850m)'
-        ],
-        avmLow: 1750000,
-        avmMid: 1840000,
-        avmHigh: 1940000,
-        weeklyRent: 820,
-        valuations: [
-          {
-            source: 'realestate.com.au (realEstimate™ / PropTrack)',
-            mid: 1820000,
-            low: 1740000,
-            high: 1910000,
-            rent: 810,
-            rentRange: '$770–$850/周',
-            updated: '2026年11月',
-            note: 'GWSC 双学区核心步行圈，买家需求稳定'
-          },
-          {
-            source: 'property.com.au (PropTrack 独立地块模型)',
-            mid: 1840000,
-            low: 1750000,
-            high: 1940000,
-            rent: 820,
-            rentRange: '$780–$860/周',
-            updated: '2026年11月',
-            note: '折合土地单价约 $2,796/㎡（658㎡ 规整平坦地块）'
-          },
-          {
-            source: 'Domain (Domain Property Profile)',
-            mid: 1865000,
-            low: 1710000,
-            high: 2020000,
-            rent: 840,
-            rentRange: '毛回报约 2.34%',
-            updated: '2026年11月',
-            note: '典型学区资本增值型资产'
-          }
-        ]
-      },
-      '28 station st, box hill vic 3128': {
-        isVerifiedRecord: true,
-        specs: '3 房 · 2 卫 · 2 车位 · 土地 592㎡ · RGZ1 高密度增长区',
-        landSqm: 592,
-        zoneOverride: 'RGZ1',
-        schoolsOverride: [
-          'Laburnum Primary School (对应公校小学 · 约1.1km)',
-          'Box Hill High School (知名公校中学 · 约950m)'
-        ],
-        avmLow: 1540000,
-        avmMid: 1630000,
-        avmHigh: 1730000,
-        weeklyRent: 750,
-        valuations: [
-          {
-            source: 'realestate.com.au (realEstimate™ / PropTrack)',
-            mid: 1615000,
-            low: 1530000,
-            high: 1710000,
-            rent: 740,
-            rentRange: '$700–$780/周',
-            updated: '2026年11月',
-            note: '紧邻 Box Hill 交通枢纽与 Box Hill High 学区'
-          },
-          {
-            source: 'property.com.au (PropTrack 独立地块模型)',
-            mid: 1630000,
-            low: 1540000,
-            high: 1730000,
-            rent: 750,
-            rentRange: '$710–$790/周',
-            updated: '2026年11月',
-            note: '折合土地单价约 $2,753/㎡（含 RGZ1 中高密度开发溢价）'
-          },
-          {
-            source: 'Domain (Domain Property Profile)',
-            mid: 1650000,
-            low: 1510000,
-            high: 1790000,
-            rent: 765,
-            rentRange: '毛回报约 2.41%',
-            updated: '2026年11月',
-            note: '交通与亚超配套评分满分地段'
-          }
-        ]
-      }
-    };
 
     // Section 32 与看房核查清单初始数据
     const CHECKLIST_DATA = [
@@ -1457,81 +187,20 @@
       { title: '建筑与白蚁检查 (Building & Pest Inspection)', desc: '重点排查屋顶瓦片、木结构地基防潮及白蚁活动迹象。', checked: false }
     ];
 
-    // 针对全维州其他任意 Suburb / 偏远城镇的智能兜底数据生成
-    function buildRegionalOrSuburbFallback(suburbName, postcode, lgaName) {
-      const pcNum = parseInt(postcode || '3000', 10);
-      const isRegional = pcNum >= 3211;
+    function buildBasicTownStub(suburbName, postcode, lgaName) {
       const cleanSuburb = suburbName || 'Victoria';
-      const fallbackMid = isRegional ? 595000 : 985000;
       return {
         suburb: cleanSuburb,
         cn: '',
-        postcode: postcode || '3000',
+        postcode: postcode || '',
         lat: -37.8136,
         lng: 144.9631,
-        lga: lgaName || `${cleanSuburb} Local Council`,
-        zone: 'GRZ1',
-        overlays: [],
-        chineseRatio: isRegional ? '2.6%' : '11.4%',
-        ownerRatio: isRegional ? '71%' : '68%',
-        medianIncome: isRegional ? '$1,680/周' : '$2,050/周',
-        doubleZone: false,
-        schools: [
-          `${cleanSuburb} Primary School (对应公校小学 · 约1.0km)`,
-          `${cleanSuburb} Secondary College (对应公校中学 · 约1.8km)`
-        ],
-        stations: [
-          `${cleanSuburb} Station / 区域公交枢纽 (约1.5km)`
-        ],
-        markets: [
-          `${cleanSuburb} Central 购物与生活超市 (约1.2km)`
-        ],
-        crime: {
-          totalRate: isRegional ? 5480 : 5120,
-          melbAvg: 6500,
-          burglaryRate: isRegional ? 540 : 550,
-          melbBurglaryAvg: 580,
-          motorTheftRate: 360,
-          propertyDamageRate: 810,
-          riskLevel: 'green',
-          badge: '低于大墨尔本均值',
-          trend: '同比平稳 -0.6%',
-          note: `基于 ${cleanSuburb} 所属警区统计基准：入室盗窃率处于维州常规可控区间，看房时建议核查门窗锁具及夜间街道照明。`
-        },
-        socialHousing: {
-          ratio: isRegional ? '2.8%' : '2.4%',
-          melbAvg: '2.9%',
-          riskLevel: 'green',
-          badge: '低于大墨尔本均值',
-          dist500m: '0 处集中公屋群',
-          dist1km: '周边以私人自住及常规长租物业为主',
-          estates: ['无大型集中式高层公屋塔楼'],
-          note: `${cleanSuburb} 社区整体以私人独立屋与家庭自住物业为主导。`
-        },
-        devProjects: {
-          statusBadge: '常规低密度住宅更新为主',
-          projects: [
-            { permit: `PLN-${postcode || 'VIC'}-01`, name: `${cleanSuburb} 社区商业与低层联排配套更新`, dist: '约 750m', status: '市政公示/批复阶段', impact: '位于主路商业带附近，对内街住宅采光与安静度影响较小。' }
-          ]
-        },
-        market: {
-          landSqm: 560,
-          avmLow: isRegional ? 560000 : 930000,
-          avmMid: fallbackMid,
-          avmHigh: isRegional ? 630000 : 1045000,
-          weeklyRent: isRegional ? 480 : 620,
-          areaStats10y: buildArea10YearSeries(fallbackMid, isRegional ? 180 : 320),
-          valuations: [
-            { source: 'realestate.com.au (realEstimate™ 基准)', mid: isRegional ? 588000 : 972000, low: isRegional ? 555000 : 920000, high: isRegional ? 625000 : 1030000, rent: isRegional ? 475 : 610, updated: '区域基准推算' },
-            { source: 'property.com.au (PropTrack 基准模型)', mid: fallbackMid, low: isRegional ? 560000 : 930000, high: isRegional ? 630000 : 1045000, rent: isRegional ? 480 : 620, updated: '区域基准推算' },
-            { source: 'Domain (Domain Property Profile 基准)', mid: isRegional ? 608000 : 1005000, low: isRegional ? 550000 : 915000, high: isRegional ? 660000 : 1095000, rent: isRegional ? 495 : 635, updated: '区域基准推算' }
-          ]
-        }
+        lga: lgaName || 'Victoria Local Government Area'
       };
     }
 
     // =========================================================================
-    // 2. 地址规范化解析（严格两阶段匹配：优先匹配显式 Suburb 名，绝不被共享邮编误导）
+    // 2. 地址规范化解析（严格两阶段匹配：优先匹配显式 Suburb 名，不被共享邮编误导）
     // =========================================================================
     function toTitleCase(str) {
       return str.replace(/\b([a-zA-Z])([a-zA-Z]*)/g, (_, first, rest) => first.toUpperCase() + rest.toLowerCase());
@@ -1551,16 +220,11 @@
       return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     }
 
-    /**
-     * 两阶段匹配维州城镇：
-     * Pass 1：严格优先按明确的 Suburb 英文全词（如 \bWerribee\b）或中文名匹配（按名称长度降序），彻底避免 3030 等共享邮编误匹配到 Point Cook。
-     * Pass 2：仅当用户输入中完全不包含已知 Suburb 名称时，才回退匹配邮编。
-     */
     function matchTownFromText(rawText) {
       const lower = rawText.toLowerCase();
       const sortedTowns = [...VIC_TOWNS_DB].sort((a, b) => b.suburb.length - a.suburb.length);
 
-      // Pass 1: 严格匹配显式 Suburb 英文全词或中文名
+      // Pass 1: 严格按完整 Suburb 名称匹配（如 Dandenong North 优先于 Dandenong）
       for (const t of sortedTowns) {
         const wordRegex = new RegExp(`\\b${escapeRegExp(t.suburb.toLowerCase())}\\b`, 'i');
         if (wordRegex.test(lower) || (t.cn && rawText.includes(t.cn))) {
@@ -1568,7 +232,7 @@
         }
       }
 
-      // Pass 2: 仅在未指定 Suburb 名称时，按邮编兜底匹配
+      // Pass 2: 仅在未写 Suburb 名时按邮编匹配
       for (const t of sortedTowns) {
         const pcRegex = new RegExp(`\\b${escapeRegExp(t.postcode)}\\b`);
         if (pcRegex.test(lower)) {
@@ -1588,7 +252,6 @@
         const cnRegex = town.cn ? new RegExp(`[,\\s]*${escapeRegExp(town.cn)}.*$`) : null;
         let streetPart = cleaned.replace(suburbRegex, '');
         if (cnRegex) streetPart = streetPart.replace(cnRegex, '');
-        // 若用户仅输入了邮编而未写 Suburb 名，去掉末尾的 VIC 与邮编残留
         streetPart = streetPart.replace(/\b(vic|victoria|australia)\b/gi, '').replace(/\b3\d{3}\b/g, '').replace(/[,]+$/, '').trim();
 
         if (streetPart && streetPart.toLowerCase() !== town.suburb.toLowerCase()) {
@@ -1628,7 +291,7 @@
     }
 
     // =========================================================================
-    // 3. 实时地址检索与自动补全（Nominatim VIC 地理编码 + 本地精确 Suburb 融合）
+    // 3. 实时地址检索与自动补全
     // =========================================================================
     function handleAddressInput(val) {
       const clearBtn = document.getElementById('clear-btn');
@@ -1687,7 +350,6 @@
       }
 
       try {
-        // 若已识别出精确 Suburb，将 Suburb 拼入查询词，避免 Nominatim 偏到同邮编相邻区
         const enrichedQuery = (matchedTown && !new RegExp(`\\b${escapeRegExp(matchedTown.suburb)}\\b`, 'i').test(query))
           ? `${query}, ${matchedTown.suburb}, Victoria, Australia`
           : (/vic|victoria/i.test(query) ? `${query}, Australia` : `${query}, Victoria, Australia`);
@@ -1702,7 +364,6 @@
 
             const houseNo = addr.house_number || '';
             const road = addr.road || addr.pedestrian || '';
-            // 如果用户明确输入了 Suburb（如 Werribee），严格保持该 Suburb，不被同邮编邻居（如 Point Cook）覆盖
             let suburb = matchedTown
               ? matchedTown.suburb
               : (addr.suburb || addr.town || addr.village || addr.locality || addr.city_district || '');
@@ -1730,9 +391,7 @@
             }
           }
         }
-      } catch (e) {
-        // 网络受限时无缝回退本地解析
-      }
+      } catch (e) {}
 
       renderDropdown(suggestions.slice(0, 7));
     }
@@ -1776,8 +435,11 @@
       hideDropdown();
       document.getElementById('address-input').value = item.label;
       document.getElementById('clear-btn').classList.remove('hidden');
-      const townObj = item.town || buildRegionalOrSuburbFallback(item.label.split(',')[1]?.trim() || 'Victoria', '3000', '');
-      generateFullReport(item.lat, item.lng, item.label, townObj, true);
+      const parts = item.label.split(',');
+      const subGuess = (parts[1] || parts[0]).replace(/\bVIC\b.*$/i, '').trim();
+      const pcGuess = item.label.match(/\b3\d{3}\b/)?.[0] || '';
+      const townObj = item.town || buildBasicTownStub(toTitleCase(subGuess), pcGuess, '');
+      generateFullReport(item.lat, item.lng, item.label, townObj);
       tryEnrichFromBackendApi(item.label, item.lat, item.lng);
     }
 
@@ -1814,14 +476,12 @@
             if (!resolvedTown) {
               const addr = data[0].address || {};
               const sub = addr.suburb || addr.town || addr.locality || formattedAddr.split(',')[1]?.replace(/VIC.*$/i, '').trim() || 'Victoria';
-              const pc = addr.postcode || (formattedAddr.match(/\b3\d{3}\b/)?.[0] || '3000');
-              resolvedTown = buildRegionalOrSuburbFallback(toTitleCase(sub), pc, addr.county || '');
+              const pc = addr.postcode || (formattedAddr.match(/\b3\d{3}\b/)?.[0] || '');
+              resolvedTown = buildBasicTownStub(toTitleCase(sub), pc, addr.county || '');
             }
           }
         }
-      } catch (e) {
-        // 离线或接口限流兜底
-      } finally {
+      } catch (e) {} finally {
         spinner.classList.add('hidden');
         icon.classList.remove('hidden');
       }
@@ -1829,11 +489,11 @@
       if (!resolvedTown) {
         const parts = formattedAddr.split(',');
         const subGuess = (parts[1] || parts[0]).replace(/\bVIC\b.*$/i, '').trim();
-        const pcGuess = formattedAddr.match(/\b3\d{3}\b/)?.[0] || '3000';
-        resolvedTown = buildRegionalOrSuburbFallback(toTitleCase(subGuess), pcGuess, '');
+        const pcGuess = formattedAddr.match(/\b3\d{3}\b/)?.[0] || '';
+        resolvedTown = buildBasicTownStub(toTitleCase(subGuess), pcGuess, '');
       }
 
-      generateFullReport(lat, lng, formattedAddr, resolvedTown, true);
+      generateFullReport(lat, lng, formattedAddr, resolvedTown);
       tryEnrichFromBackendApi(formattedAddr, lat, lng);
     }
 
@@ -1844,9 +504,9 @@
         if (!code) return null;
         const ovPrefix = code.replace(/[^A-Z]/g, '');
         const oDict = OVERLAY_DICT[ovPrefix] || {
-          title: item?.title || `${code} 规划叠加层`,
-          advice: item?.advice || '该地块受特定市政规划叠加层管控，建议签约前核查 Section 32 规划证书。',
-          risk_level: item?.risk_level || 'yellow'
+          title: `${code} 规划叠加层`,
+          advice: '该地块受特定市政规划叠加层管控，建议签约前核查 Section 32 规划证书。',
+          risk_level: 'yellow'
         };
         return { code, ...oDict };
       }).filter(Boolean);
@@ -1860,12 +520,12 @@
 
       if (window.location.protocol === 'file:') {
         if (banner) {
-          banner.className = 'rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs flex items-center justify-between gap-3';
+          banner.className = 'rounded-2xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs flex items-center justify-between gap-3';
           if (spinner) spinner.classList.add('hidden');
-          statusText.className = 'font-medium text-amber-900';
-          statusText.textContent = '⚠️ 当前为本地离线文件预览，未连接云端 AI 实时检索；部署至 Vercel 后将自动联网查询全维州任意地址。';
-          badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 shrink-0';
-          badge.textContent = '本地预览模式';
+          statusText.className = 'font-medium text-blue-900';
+          statusText.textContent = 'ℹ️ 已生成该地址的官方直达核验链接（部署至 Vercel 后将自动同步维州政府空间库实时分区与学区）。';
+          badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-100 text-blue-800 shrink-0';
+          badge.textContent = '官方直达模式';
         }
         return;
       }
@@ -1874,13 +534,13 @@
         banner.className = 'rounded-2xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs sm:text-sm flex items-center justify-between gap-3 shadow-sm';
         if (spinner) spinner.classList.remove('hidden');
         statusText.className = 'font-semibold text-blue-900';
-        statusText.textContent = `🤖 AI 正在通过 Google Search 实时检索「${formattedAddr}」的学区、规划、治安、10年数据与市场估价...`;
+        statusText.textContent = `🛰️ 正在直连维州政府官方空间库（Vicmap Planning + DET 学区 + Overpass 测距）检索「${formattedAddr}」...`;
         badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-100 text-blue-800 shrink-0';
-        badge.textContent = 'AI 联网检索中';
+        badge.textContent = '官方空间库查询中';
       }
 
       const fetchCtrl = new AbortController();
-      const fetchTimer = setTimeout(() => fetchCtrl.abort(), 12000);
+      const fetchTimer = setTimeout(() => fetchCtrl.abort(), 11000);
       try {
         const resp = await fetch('/api/lookup', {
           method: 'POST',
@@ -1889,43 +549,30 @@
           body: JSON.stringify({ address: formattedAddr, lat, lng })
         });
         clearTimeout(fetchTimer);
-        if (!resp.ok) {
-          throw new Error(`HTTP ${resp.status}`);
-        }
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         const liveData = await resp.json();
         if (!currentAnalysis || currentAnalysis.address.toLowerCase() !== formattedAddr.toLowerCase()) return;
 
-        if (!liveData || !liveData.isLiveVerified) {
-          if (banner) {
-            banner.className = 'rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs flex items-center justify-between gap-3';
-            if (spinner) spinner.classList.add('hidden');
-            statusText.className = 'font-medium text-amber-900';
-            statusText.textContent = `⚠️ ${liveData?.fallbackReason || 'AI 实时检索暂未返回数据，当前展示区域基准参考。'}`;
-            badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 shrink-0';
-            badge.textContent = '基准参考模式';
-          }
-          return;
-        }
-
-        // 全量覆盖更新第 01–08 项真实联网检索数据
-        currentAnalysis.isLiveVerified = true;
-        currentAnalysis.isVerifiedProperty = true;
         if (liveData.verifiedAt) currentAnalysis.verifiedAt = liveData.verifiedAt;
         if (liveData.propComExactUrl) currentAnalysis.propComExactUrl = liveData.propComExactUrl;
-        if (liveData.fullAddress) currentAnalysis.address = liveData.fullAddress;
-        if (liveData.suburb) currentAnalysis.suburb = liveData.suburb;
-        if (liveData.postcode) currentAnalysis.postcode = liveData.postcode;
+        if (liveData.reaExactUrl) currentAnalysis.reaExactUrl = liveData.reaExactUrl;
         if (liveData.lga) currentAnalysis.lga = liveData.lga;
-        if (typeof liveData.doubleZone === 'boolean') currentAnalysis.doubleZone = liveData.doubleZone;
 
         if (liveData.zoneCode) {
           currentAnalysis.zoneCode = liveData.zoneCode;
+          currentAnalysis.zoneVerified = true;
           const zPrefix = liveData.zoneCode.replace(/[^A-Z]/g, '') || 'GRZ';
-          currentAnalysis.zoneInfo = ZONE_DICT[zPrefix] || currentAnalysis.zoneInfo;
+          currentAnalysis.zoneInfo = ZONE_DICT[zPrefix] || {
+            title: `${liveData.zoneCode} 规划分区`,
+            potential: '以 VicPlan 官方分区附表为准',
+            level: 'green',
+            desc: '请点击下方 VicPlan 官方规划地图查阅该分区的详细开发与用途规定。'
+          };
           currentAnalysis.overallRisk = currentAnalysis.zoneInfo.level;
         }
         if (Array.isArray(liveData.overlays)) {
           currentAnalysis.overlays = parseLiveOverlays(liveData.overlays);
+          currentAnalysis.overlaysVerified = true;
           currentAnalysis.overlays.forEach(ov => {
             if (ov.risk_level === 'red') currentAnalysis.overallRisk = 'red';
             else if (ov.risk_level === 'yellow' && currentAnalysis.overallRisk === 'green') currentAnalysis.overallRisk = 'yellow';
@@ -1933,6 +580,7 @@
         }
         if (Array.isArray(liveData.schools) && liveData.schools.length > 0) {
           currentAnalysis.schools = liveData.schools;
+          currentAnalysis.schoolsVerified = true;
         }
         if (Array.isArray(liveData.stations) && liveData.stations.length > 0) {
           currentAnalysis.stations = liveData.stations;
@@ -1940,83 +588,40 @@
         if (Array.isArray(liveData.markets) && liveData.markets.length > 0) {
           currentAnalysis.markets = liveData.markets;
         }
-        if (liveData.chineseRatio && liveData.chineseRatio !== '-') currentAnalysis.chineseRatio = liveData.chineseRatio;
-        if (liveData.ownerRatio && liveData.ownerRatio !== '-') currentAnalysis.ownerRatio = liveData.ownerRatio;
-        if (liveData.medianIncome && liveData.medianIncome !== '-') currentAnalysis.medianIncome = liveData.medianIncome;
-
-        if (liveData.crime && typeof liveData.crime === 'object') {
-          currentAnalysis.crime = { ...currentAnalysis.crime, ...liveData.crime };
-        }
-        if (liveData.socialHousing && typeof liveData.socialHousing === 'object') {
-          currentAnalysis.socialHousing = { ...currentAnalysis.socialHousing, ...liveData.socialHousing };
-        }
-        if (liveData.devProjects && typeof liveData.devProjects === 'object') {
-          currentAnalysis.devProjects = { ...currentAnalysis.devProjects, ...liveData.devProjects };
+        if (liveData.csaLiveStats && typeof liveData.csaLiveStats === 'object') {
+          currentAnalysis.csaLiveStats = liveData.csaLiveStats;
         }
 
-        if (Array.isArray(liveData.areaStats10y) && liveData.areaStats10y.length > 0) {
-          currentAnalysis.market.areaStats10y = liveData.areaStats10y;
-          currentAnalysis.market.areaStatsOfficialSource = liveData.areaStatsOfficialSource || '';
-        }
-        const liveHasValidAvm = Array.isArray(liveData.valuations) &&
-          liveData.valuations.some(v => v && typeof v.mid === 'number' && v.mid > 100000);
-        const keepExistingVerified = Boolean(currentAnalysis.market.isVerifiedRecord) && !liveHasValidAvm;
-
-        if (liveData.vicmapVerified) {
-          currentAnalysis.vicmapVerified = true;
-        }
-        const resolvedLandSqm = keepExistingVerified
-          ? currentAnalysis.market.landSqm
-          : (liveData.landSqmVerified && typeof liveData.landSqm === 'number' ? liveData.landSqm : null);
-        const resolvedLandVerified = keepExistingVerified || Boolean(liveData.landSqmVerified && typeof liveData.landSqm === 'number');
-
-        currentAnalysis.market = {
-          ...currentAnalysis.market,
-          specs: keepExistingVerified
-            ? currentAnalysis.market.specs
-            : ((liveData.specs && !liveData.specs.includes('请核对')) ? liveData.specs : ''),
-          landSqm: resolvedLandSqm,
-          landSqmVerified: resolvedLandVerified,
-          avmLow: keepExistingVerified
-            ? currentAnalysis.market.avmLow
-            : (liveHasValidAvm ? liveData.avmLow : null),
-          avmMid: keepExistingVerified
-            ? currentAnalysis.market.avmMid
-            : (liveHasValidAvm ? liveData.avmMid : null),
-          avmHigh: keepExistingVerified
-            ? currentAnalysis.market.avmHigh
-            : (liveHasValidAvm ? liveData.avmHigh : null),
-          weeklyRent: keepExistingVerified
-            ? currentAnalysis.market.weeklyRent
-            : (liveData.weeklyRent || currentAnalysis.market.weeklyRent),
-          valuations: keepExistingVerified
-            ? currentAnalysis.market.valuations
-            : (liveHasValidAvm ? liveData.valuations : []),
-          isVerifiedRecord: keepExistingVerified || liveHasValidAvm
-        };
-
+        currentAnalysis.isLiveVerified = Boolean(liveData.isLiveVerified);
         renderReportUI(currentAnalysis);
         renderRadarSVG(currentAnalysis);
 
         if (banner) {
-          banner.className = 'rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs sm:text-sm flex items-center justify-between gap-3';
-          if (spinner) spinner.classList.add('hidden');
-          statusText.className = 'font-semibold text-emerald-900';
           const vDate = liveData.verifiedAt || '2026年12月10日';
-          statusText.textContent = liveData.vicmapVerified
-            ? `✓ 已实时直连维州政府官方空间库（Vicmap + DET学区 + Overpass测距）更新至 ${vDate}（${currentAnalysis.address}）`
-            : `✓ 已更新区域尽调分析至 ${vDate}（${currentAnalysis.address}）`;
-          badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-600 text-white shrink-0';
-          badge.textContent = liveData.vicmapVerified ? `官方库实时已核验 (${vDate})` : `已更新 (${vDate})`;
+          if (liveData.isLiveVerified) {
+            banner.className = 'rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs sm:text-sm flex items-center justify-between gap-3';
+            if (spinner) spinner.classList.add('hidden');
+            statusText.className = 'font-semibold text-emerald-900';
+            statusText.textContent = `✓ 已实时同步维州政府官方空间库（${vDate}）· 无法自动抓取的商业私有数据已提供直达官网链接`;
+            badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-600 text-white shrink-0';
+            badge.textContent = `官方库已核验 (${vDate})`;
+          } else {
+            banner.className = 'rounded-2xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs flex items-center justify-between gap-3';
+            if (spinner) spinner.classList.add('hidden');
+            statusText.className = 'font-medium text-blue-900';
+            statusText.textContent = `ℹ️ ${liveData.fallbackReason || '已为您生成该套房产在各大官网的直达核验链接，绝不显示猜测数据。'}`;
+            badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-100 text-blue-800 shrink-0';
+            badge.textContent = '官网直达模式';
+          }
         }
       } catch (err) {
         if (banner) {
-          banner.className = 'rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs flex items-center justify-between gap-3';
+          banner.className = 'rounded-2xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs flex items-center justify-between gap-3';
           if (spinner) spinner.classList.add('hidden');
-          statusText.className = 'font-medium text-rose-900';
-          statusText.textContent = `⚠️ 云端检索请求失败（${err.message}），当前显示本地基准参考数据。请确认 Vercel 已正确配置 api/lookup.js 与 GEMINI_API_KEY。`;
-          badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800 shrink-0';
-          badge.textContent = '接口未连通';
+          statusText.className = 'font-medium text-blue-900';
+          statusText.textContent = 'ℹ️ 空间接口暂未响应，网页不编造任何数值，请直接点击下方各卡片官方链接查看该套房产原档。';
+          badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-100 text-blue-800 shrink-0';
+          badge.textContent = '官网直达模式';
         }
       }
     }
@@ -2144,18 +749,25 @@
     function renderRadarSVG(r) {
       document.getElementById('radar-center-label').textContent = r.address.split(',')[0].slice(0, 24);
       const zLbl = document.getElementById('radar-zone-label');
-      if (zLbl) zLbl.textContent = `规划分区：${r.zoneCode} (${r.zoneInfo.title.split('(')[0].trim()})`;
+      if (zLbl) zLbl.textContent = r.zoneCode ? `规划分区：${r.zoneCode}` : '规划分区：请核查 VicPlan';
 
       const nodesLayer = document.getElementById('radar-nodes-layer');
       const socialLayer = document.getElementById('radar-social-housing-layer');
       const devLayer = document.getElementById('radar-dev-projects-layer');
 
-      const pois = [
-        { x: 185, y: 120, color: '#fbbf24', label: (r.stations[0] || '火车站').split('(')[0].trim().slice(0, 16), full: r.stations[0] || '最近轨道交通站点' },
-        { x: 415, y: 130, color: '#818cf8', label: (r.schools[0] || '对应公校').split('(')[0].trim().slice(0, 16), full: r.schools[0] || '对应小学 Catchment' },
-        { x: 195, y: 315, color: '#34d399', label: (r.markets[0] || '商业中心').split('(')[0].trim().slice(0, 16), full: r.markets[0] || '最近购物中心与亚超' },
-        { x: 410, y: 305, color: '#a78bfa', label: (r.schools[1] || '公校中学').split('(')[0].trim().slice(0, 16), full: r.schools[1] || '对应中学 Catchment' }
-      ];
+      const pois = [];
+      if (r.stations && r.stations[0]) {
+        pois.push({ x: 185, y: 120, color: '#fbbf24', label: r.stations[0].split('(')[0].trim().slice(0, 16), full: r.stations[0] });
+      }
+      if (r.schools && r.schools[0]) {
+        pois.push({ x: 415, y: 130, color: '#818cf8', label: r.schools[0].split('(')[0].trim().slice(0, 16), full: r.schools[0] });
+      }
+      if (r.markets && r.markets[0]) {
+        pois.push({ x: 195, y: 315, color: '#34d399', label: r.markets[0].split('(')[0].trim().slice(0, 16), full: r.markets[0] });
+      }
+      if (r.schools && r.schools[1]) {
+        pois.push({ x: 410, y: 305, color: '#a78bfa', label: r.schools[1].split('(')[0].trim().slice(0, 16), full: r.schools[1] });
+      }
 
       nodesLayer.innerHTML = pois.map(p => `
         <g class="cursor-pointer" onclick="inspectRadarPoi('${p.label.replace(/'/g, "\\'")}', '${p.full.replace(/'/g, "\\'")}')">
@@ -2165,72 +777,19 @@
         </g>
       `).join('');
 
-      socialLayer.innerHTML = `
-        <g class="cursor-pointer" onclick="inspectRadarPoi('周边社会住房扫描', '本区占比 ${r.socialHousing.ratio} · 500m内：${r.socialHousing.dist500m}')">
-          <circle cx="435" cy="185" r="24" fill="rgba(244,63,94,0.18)" stroke="#fb7185" stroke-width="1" stroke-dasharray="3 2" />
-          <circle cx="435" cy="185" r="6" fill="#f43f5e" />
-          <text x="435" y="218" text-anchor="middle" fill="#fda4af" font-size="9.5">社会住房参考区 (${r.socialHousing.ratio})</text>
-        </g>
-      `;
-
-      const devItems = (r.devProjects && r.devProjects.projects) ? r.devProjects.projects : [];
-      devLayer.innerHTML = devItems.slice(0, 2).map((dp, i) => {
-        const dx = i === 0 ? 165 : 370;
-        const dy = i === 0 ? 210 : 355;
-        return `
-          <g class="cursor-pointer" onclick="inspectRadarPoi('${dp.permit} (${dp.dist})', '${dp.name} · ${dp.status}')">
-            <rect x="${dx - 6}" y="${dy - 6}" width="12" height="12" rx="3" fill="#22d3ee" stroke="#0f172a" stroke-width="1.5" />
-            <text x="${dx}" y="${dy - 10}" text-anchor="middle" fill="#67e8f9" font-size="9.5" font-weight="600">${dp.permit} (${dp.dist})</text>
-          </g>
-        `;
-      }).join('');
+      socialLayer.innerHTML = '';
+      devLayer.innerHTML = '';
     }
 
     // =========================================================================
-    // 5. 生成并渲染完整 9 大尽调报告
+    // 5. 生成并渲染完整 9 大尽调报告（零编造 · 仅展示真实核验结果与官方直达链接）
     // =========================================================================
-    function generateFullReport(lat, lng, displayAddress, townRef, isExact = true) {
+    function generateFullReport(lat, lng, displayAddress, townRef) {
       document.getElementById('empty-state-panel').classList.add('hidden');
       document.getElementById('report-main-content').classList.remove('hidden');
       document.getElementById('header-share-btn').classList.remove('hidden');
 
       const town = townRef || findNearestVicTown(lat, lng);
-      const normAddrKey = displayAddress.trim().toLowerCase().replace(/\s+/g, ' ');
-      const verifiedProp = VERIFIED_PROPERTY_RECORDS[normAddrKey] || null;
-
-      const activeZoneCode = (verifiedProp && verifiedProp.zoneOverride) ? verifiedProp.zoneOverride : town.zone;
-      const zonePrefix = (activeZoneCode || 'GRZ1').replace(/[^A-Z]/g, '') || 'GRZ';
-      const zDict = ZONE_DICT[zonePrefix] || ZONE_DICT.GRZ;
-
-      let overallRisk = zDict.level;
-      const parsedOverlays = (town.overlays || []).map(code => {
-        const ovPrefix = code.replace(/[^A-Z]/g, '');
-        const oDict = OVERLAY_DICT[ovPrefix] || {
-          title: `${code} 规划叠加层`,
-          advice: '该地块受特定市政规划叠加层管控，建议签约前核查 Section 32 规划证书。',
-          risk_level: 'yellow'
-        };
-        if (oDict.risk_level === 'red') overallRisk = 'red';
-        else if (oDict.risk_level === 'yellow' && overallRisk === 'green') overallRisk = 'yellow';
-        return { code, ...oDict };
-      });
-
-      const mergedMarket = verifiedProp
-        ? {
-            ...town.market,
-            landSqm: verifiedProp.landSqm,
-            avmLow: verifiedProp.avmLow,
-            avmMid: verifiedProp.avmMid,
-            avmHigh: verifiedProp.avmHigh,
-            weeklyRent: verifiedProp.weeklyRent,
-            valuations: verifiedProp.valuations,
-            specs: verifiedProp.specs || '',
-            isVerifiedRecord: true
-          }
-        : {
-            ...town.market,
-            isVerifiedRecord: false
-          };
 
       const report = {
         address: displayAddress,
@@ -2239,23 +798,20 @@
         lat,
         lng,
         lga: town.lga,
-        overallRisk,
-        zoneCode: activeZoneCode,
-        zoneInfo: zDict,
-        overlays: parsedOverlays,
-        doubleZone: Boolean(town.doubleZone),
-        schools: (verifiedProp && verifiedProp.schoolsOverride) ? verifiedProp.schoolsOverride : town.schools,
-        stations: town.stations,
-        markets: town.markets,
-        chineseRatio: town.chineseRatio,
-        ownerRatio: town.ownerRatio,
-        medianIncome: town.medianIncome || '$1,850/周',
-        crime: town.crime,
-        socialHousing: town.socialHousing,
-        devProjects: town.devProjects,
-        market: mergedMarket,
-        isExact,
-        isVerifiedProperty: Boolean(verifiedProp)
+        overallRisk: 'green',
+        zoneCode: null,
+        zoneVerified: false,
+        zoneInfo: null,
+        overlays: [],
+        overlaysVerified: false,
+        schools: [],
+        schoolsVerified: false,
+        stations: [],
+        markets: [],
+        csaLiveStats: null,
+        propComExactUrl: null,
+        reaExactUrl: null,
+        isLiveVerified: false
       };
 
       currentAnalysis = report;
@@ -2268,20 +824,15 @@
       document.getElementById('prop-lga').textContent = r.lga;
       document.getElementById('prop-coords').textContent = `${Math.abs(r.lat).toFixed(4)}°S, ${r.lng.toFixed(4)}°E`;
       document.getElementById('prop-address').textContent = r.address;
-      document.getElementById('prop-tagline').textContent = r.market.specs
-        ? `已核验物业档案：${r.market.specs} · 所属分区 ${r.zoneCode}`
-        : `${r.suburb} (${r.postcode}) · 规划分区 ${r.zoneCode} · 华人占比 ${r.chineseRatio} · 自住率 ${r.ownerRatio}`;
+      document.getElementById('prop-tagline').textContent = `${r.suburb}${r.postcode ? ' VIC ' + r.postcode : ''} · 零虚构尽调模式（仅展示官方实时核验结果与官网直达链接）`;
 
       const accTag = document.getElementById('data-accuracy-tag');
       if (r.isLiveVerified) {
         accTag.className = 'px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200';
-        accTag.textContent = '✓ 维州官方空间库 & AI 实时核验';
-      } else if (r.isVerifiedProperty) {
-        accTag.className = 'px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200';
-        accTag.textContent = '✓ 已核验本地档案（正在同步云端）';
+        accTag.textContent = '✓ 已直连维州政府官方空间库';
       } else {
-        accTag.className = 'px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200';
-        accTag.textContent = `⏳ 区域基准参考 (${r.suburb} ${r.postcode}) · 等待 AI 联网更新`;
+        accTag.className = 'px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200';
+        accTag.textContent = `✓ 已生成该套房产官方直达核验链接`;
       }
 
       const badgeBox = document.getElementById('overall-badge-box');
@@ -2295,64 +846,95 @@
         light.innerHTML = '!';
         subLabel.className = 'text-xs font-medium text-rose-800';
         statusText.className = 'text-base sm:text-lg font-bold text-rose-900';
-        statusText.textContent = '红灯警示 · 存在重点叠加层限制';
+        statusText.textContent = '红灯警示 · 检出重点规划叠加层';
       } else if (r.overallRisk === 'yellow') {
         badgeBox.className = 'flex items-center gap-3.5 px-4 py-3 rounded-2xl bg-amber-50 border border-amber-200 shrink-0';
         light.className = 'w-11 h-11 rounded-xl bg-amber-500 text-white flex items-center justify-center shadow-sm font-bold text-lg';
         light.innerHTML = '⚠';
         subLabel.className = 'text-xs font-medium text-amber-800';
         statusText.className = 'text-base sm:text-lg font-bold text-amber-900';
-        statusText.textContent = '黄灯留意 · 关注规划/开发动态';
+        statusText.textContent = '黄灯留意 · 关注规划分区与叠加层';
       } else {
         badgeBox.className = 'flex items-center gap-3.5 px-4 py-3 rounded-2xl bg-emerald-50 border border-emerald-200 shrink-0';
         light.className = 'w-11 h-11 rounded-xl bg-emerald-500 text-white flex items-center justify-center shadow-sm';
         light.innerHTML = '<svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>';
         subLabel.className = 'text-xs font-medium text-emerald-800';
         statusText.className = 'text-base sm:text-lg font-bold text-emerald-900';
-        statusText.textContent = '绿灯推荐 · 规划与邻里稳健';
+        statusText.textContent = r.zoneVerified ? 'Vicmap 官方分区已核验' : '官网原档直达核验';
       }
 
-      document.getElementById('glance-school').textContent = (r.schools[0] || '-').split('(')[0].trim();
-      document.getElementById('glance-planning').textContent = `${r.zoneCode} · ${r.overlays.length === 0 ? '无红线叠加层' : r.overlays.map(o => o.code).join('/')}`;
-      document.getElementById('glance-transport').textContent = (r.stations[0] || '-').split('(')[0].trim();
-      const foundGlanceVals = (r.isVerifiedProperty || r.isLiveVerified)
-        ? (r.market.valuations || []).filter(v => v && typeof v.mid === 'number' && v.mid > 0)
-        : [];
-      document.getElementById('glance-valuation').textContent = foundGlanceVals.length > 0
-        ? `$${Math.round(foundGlanceVals.reduce((s, v) => s + v.mid, 0) / foundGlanceVals.length).toLocaleString()} (${foundGlanceVals.length}平台估价)`
-        : '需查询3大估价平台';
+      document.getElementById('glance-school').textContent = (r.schools && r.schools.length > 0)
+        ? r.schools[0].split('(')[0].trim()
+        : '点击直达 Find My School';
+      document.getElementById('glance-planning').textContent = r.zoneCode
+        ? `${r.zoneCode} · ${r.overlays.length === 0 ? '无叠加层' : r.overlays.map(o => o.code).join('/')}`
+        : '点击直达 VicPlan 官网';
+      document.getElementById('glance-transport').textContent = (r.stations && r.stations.length > 0)
+        ? r.stations[0].split('(')[0].trim()
+        : '点击查看地图与 PTV';
+      document.getElementById('glance-valuation').textContent = '直达 3 大估价官网查看';
 
-      // 卡片 01：公校学区匹配
+      // =====================================================================
+      // 卡片 01：公校学区匹配 (School Zones)
+      // =====================================================================
       const schoolBadge = document.getElementById('school-zone-badge');
-      schoolBadge.textContent = r.doubleZone ? '双学区优势' : '对应学区参考';
-      schoolBadge.className = r.doubleZone
-        ? 'px-2.5 py-1 rounded-xl text-xs font-bold bg-indigo-600 text-white shrink-0'
-        : 'px-2.5 py-1 rounded-xl text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 shrink-0';
-
-      document.getElementById('schools-container').innerHTML = r.schools.map((s, idx) => `
-        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/70 flex items-center justify-between gap-2">
-          <div class="flex items-center gap-2.5">
-            <span class="px-2 py-0.5 rounded-md text-[11px] font-bold ${idx === 0 ? 'bg-indigo-100 text-indigo-700' : 'bg-purple-100 text-purple-700'}">
-              ${idx === 0 ? '小学' : '中学'}
-            </span>
-            <span class="text-xs sm:text-sm font-semibold text-slate-800">${s}</span>
+      if (r.schools && r.schools.length > 0) {
+        schoolBadge.textContent = '✓ Vic DET 官方学区已核验';
+        schoolBadge.className = 'px-2.5 py-1 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0';
+        document.getElementById('schools-container').innerHTML = r.schools.map((s, idx) => `
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/70 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+              <span class="px-2 py-0.5 rounded-md text-[11px] font-bold ${idx === 0 ? 'bg-indigo-100 text-indigo-700' : 'bg-purple-100 text-purple-700'}">
+                ${idx === 0 ? '小学' : '中学'}
+              </span>
+              <span class="text-xs sm:text-sm font-semibold text-slate-800">${s}</span>
+            </div>
+            <a href="https://www.findmyschool.vic.gov.au/" target="_blank" rel="noopener noreferrer" class="text-[11px] font-semibold text-blue-600 hover:underline shrink-0">官网原图 ↗</a>
           </div>
-          <a href="https://www.findmyschool.vic.gov.au/" target="_blank" rel="noopener noreferrer" class="text-[11px] font-semibold text-blue-600 hover:underline shrink-0">官网核对 ↗</a>
-        </div>
-      `).join('');
+        `).join('');
+      } else {
+        schoolBadge.textContent = '直达维州教育部官网查询';
+        schoolBadge.className = 'px-2.5 py-1 rounded-xl text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 shrink-0';
+        document.getElementById('schools-container').innerHTML = `
+          <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+            <div class="text-slate-700">
+              <div class="font-bold text-slate-900">维州政府官方学区查询系统 (Find My School)</div>
+              <div class="text-[11px] text-slate-500 mt-0.5">输入 <strong>${r.address}</strong> 可查看当年最新小学与中学学区边界</div>
+            </div>
+            <a href="https://www.findmyschool.vic.gov.au/" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shrink-0 text-center transition">
+              前往 Find My School ↗
+            </a>
+          </div>
+        `;
+      }
 
-      // 卡片 02：土地规划与风险红线
-      document.getElementById('zone-badge').textContent = r.zoneCode;
-      document.getElementById('zone-title-text').textContent = `${r.zoneCode} · ${r.zoneInfo.title}`;
-      document.getElementById('dev-potential-tag').textContent = r.zoneInfo.potential;
-
-      document.getElementById('zone-explanation').textContent = r.zoneInfo.desc;
+      // =====================================================================
+      // 卡片 02：土地规划与风险红线 (Vicmap Planning Zone & Overlays)
+      // =====================================================================
+      const zoneBadge = document.getElementById('zone-badge');
+      if (r.zoneCode) {
+        zoneBadge.textContent = r.zoneCode;
+        document.getElementById('zone-title-text').textContent = `${r.zoneCode} · ${r.zoneInfo.title}`;
+        document.getElementById('dev-potential-tag').textContent = r.zoneInfo.potential;
+        document.getElementById('zone-explanation').textContent = r.zoneInfo.desc;
+      } else {
+        zoneBadge.textContent = '直达 VicPlan';
+        document.getElementById('zone-title-text').textContent = '请通过维州官方 VicPlan 地图核验具体地块分区';
+        document.getElementById('dev-potential-tag').textContent = '官方原图核验';
+        document.getElementById('zone-explanation').textContent = '点击下方 VicPlan 官方规划地图，输入门牌地址即可查看该地块的精确规划分区代码（Zone）及所有规划叠加层（Overlays）。';
+      }
 
       const ovContainer = document.getElementById('overlays-container');
-      if (r.overlays.length === 0) {
+      if (!r.overlaysVerified) {
+        ovContainer.innerHTML = `
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-700 flex items-center justify-between gap-2">
+            <span>暂未同步叠加层图层，请点击下方 VicPlan 官方地图查看（HO 文物 / LSIO 洪水 / BMO 山火）。</span>
+          </div>
+        `;
+      } else if (r.overlays.length === 0) {
         ovContainer.innerHTML = `
           <div class="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 text-xs text-emerald-900 flex items-center gap-2">
-            <span class="font-bold">✓ 未检出文物 (HO)、洪水 (LSIO/SBO) 或山火 (BMO) 叠加层限制</span>
+            <span class="font-bold">✓ Vicmap 官方图层未检出文物 (HO)、洪水 (LSIO/SBO) 或山火 (BMO) 叠加层限制</span>
           </div>
         `;
       } else {
@@ -2367,230 +949,194 @@
         }).join('');
       }
 
-      // 卡片 03：交通与华人生活便利
+      // =====================================================================
+      // 卡片 03：交通与生活便利（仅展示真实 Overpass 地理测距 + ABS 官方人口链接）
+      // =====================================================================
       const transitItems = [
-        ...r.stations.map(st => ({ icon: '🚉', tag: '轨道/公交', text: st })),
-        ...r.markets.map(mk => ({ icon: '🛒', tag: '商圈/亚超', text: mk }))
+        ...(r.stations || []).map(st => ({ icon: '🚉', tag: '实时测距', text: st })),
+        ...(r.markets || []).map(mk => ({ icon: '🛒', tag: '实时测距', text: mk }))
       ];
-      document.getElementById('transit-container').innerHTML = transitItems.map(item => `
-        <div class="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs bg-white">
-          <div class="flex items-center gap-2">
-            <span>${item.icon}</span>
-            <span class="font-semibold text-slate-800">${item.text}</span>
+      if (transitItems.length > 0) {
+        document.getElementById('transit-container').innerHTML = transitItems.map(item => `
+          <div class="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs bg-white">
+            <div class="flex items-center gap-2">
+              <span>${item.icon}</span>
+              <span class="font-semibold text-slate-800">${item.text}</span>
+            </div>
+            <span class="text-[11px] text-emerald-700 font-medium shrink-0">${item.tag}</span>
           </div>
-          <span class="text-[11px] text-slate-400 shrink-0">${item.tag}</span>
-        </div>
-      `).join('');
-
-      document.getElementById('demographics-container').innerHTML = `
-        <div class="grid grid-cols-3 gap-2.5 text-center">
-          <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
-            <div class="text-[11px] text-slate-500">华裔人口占比</div>
-            <div class="text-sm font-bold text-slate-900 mt-0.5">${r.chineseRatio}</div>
+        `).join('');
+      } else {
+        document.getElementById('transit-container').innerHTML = `
+          <div class="p-3.5 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+            <span class="text-slate-700">点击左侧地图下方快捷按钮，或在 PTV 维州公共交通官网核查最近车站与线路：</span>
+            <a href="https://www.ptv.vic.gov.au/journey/" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shrink-0 text-center transition">
+              PTV 官网查询 ↗
+            </a>
           </div>
-          <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
-            <div class="text-[11px] text-slate-500">自住业主比例</div>
-            <div class="text-sm font-bold text-slate-900 mt-0.5">${r.ownerRatio}</div>
-          </div>
-          <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
-            <div class="text-[11px] text-slate-500">家庭周收入中位</div>
-            <div class="text-sm font-bold text-slate-900 mt-0.5">${r.medianIncome}</div>
-          </div>
-        </div>
-      `;
-
-      // 卡片 04：治安与入室盗窃分析
-      const c = r.crime;
-      const crimeSubEl = document.getElementById('crime-subtitle-date');
-      if (crimeSubEl) {
-        crimeSubEl.textContent = r.verifiedAt
-          ? `CSA 维州犯罪统计局 · 实时核验更新至 ${r.verifiedAt}`
-          : 'CSA 维州犯罪统计局 · 入室盗窃 / 车辆 / 安防核查';
+        `;
       }
-      const crimeBadge = document.getElementById('crime-risk-badge');
-      crimeBadge.textContent = `${c.badge} (${c.trend})`;
-      crimeBadge.className = c.riskLevel === 'green'
-        ? 'px-2.5 py-1 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0'
-        : 'px-2.5 py-1 rounded-xl text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200 shrink-0';
 
-      document.getElementById('crime-analysis-container').innerHTML = `
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
-          <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
-            <div class="text-[10px] text-slate-500">总体犯罪率/10万人</div>
-            <div class="text-sm font-bold text-slate-900 mt-0.5">${c.totalRate.toLocaleString()}</div>
-            <div class="text-[10px] text-slate-400">墨尔本均值 ${c.melbAvg.toLocaleString()}</div>
+      const absQueryUrl = `https://www.abs.gov.au/census/find-census-data/search-by-area`;
+      document.getElementById('demographics-container').innerHTML = `
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+          <div>
+            <div class="font-bold text-slate-900">澳洲统计局 (ABS Census) 官方社区人口档案</div>
+            <div class="text-[11px] text-slate-500 mt-0.5">查询 <strong>${r.suburb}${r.postcode ? ' ' + r.postcode : ''}</strong> 官方祖籍构成、自住比例及家庭周收入</div>
           </div>
-          <div class="p-2.5 rounded-xl bg-rose-50/70 border border-rose-200/80">
-            <div class="text-[10px] text-rose-700 font-semibold">入室盗窃率/10万人</div>
-            <div class="text-sm font-bold text-rose-900 mt-0.5">${c.burglaryRate}</div>
-            <div class="text-[10px] text-rose-600">均值 ${c.melbBurglaryAvg}</div>
-          </div>
-          <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
-            <div class="text-[10px] text-slate-500">汽车盗窃率/10万人</div>
-            <div class="text-sm font-bold text-slate-900 mt-0.5">${c.motorTheftRate}</div>
-            <div class="text-[10px] text-slate-400">含车内财物</div>
-          </div>
-          <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
-            <div class="text-[10px] text-slate-500">财物损毁率/10万人</div>
-            <div class="text-sm font-bold text-slate-900 mt-0.5">${c.propertyDamageRate}</div>
-            <div class="text-[10px] text-slate-400">CSA 指标</div>
-          </div>
-        </div>
-        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/70 text-xs text-slate-700 leading-relaxed">
-          <strong>治安研判与看房安防检查：</strong>${c.note}
-        </div>
-        <div class="flex items-center justify-between text-[11px] text-slate-500 bg-slate-50 px-3 py-2 rounded-xl border border-slate-200/70">
-          <span>官方数据源：维州犯罪统计局 (Crime Statistics Agency)</span>
-          <a href="https://www.crimestatistics.vic.gov.au/crime-statistics/latest-crime-data-by-area" target="_blank" rel="noopener noreferrer" class="font-semibold text-rose-700 hover:underline">CSA 官网核验 ↗</a>
+          <a href="${absQueryUrl}" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 font-bold text-xs shrink-0 text-center transition">
+            ABS 官网查询 ↗
+          </a>
         </div>
       `;
 
-      // 卡片 05：附近公屋与社会住房分布
-      const sh = r.socialHousing;
+      // =====================================================================
+      // 卡片 04：治安与入室盗窃分析（仅展示 DataVic CSA 真实数据，否则直达 CSA 官网）
+      // =====================================================================
+      const crimeSubEl = document.getElementById('crime-subtitle-date');
+      const crimeBadge = document.getElementById('crime-risk-badge');
+      const csaUrl = 'https://www.crimestatistics.vic.gov.au/crime-statistics/latest-crime-data-by-area';
+
+      if (r.csaLiveStats && r.csaLiveStats.totalOffences > 0) {
+        if (crimeSubEl) crimeSubEl.textContent = `CSA 维州犯罪统计局 · DataVic 官方实时记录 (${r.verifiedAt || '最新'})`;
+        crimeBadge.textContent = `CSA ${r.csaLiveStats.latestYear} 年度官方记录`;
+        crimeBadge.className = 'px-2.5 py-1 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0';
+
+        document.getElementById('crime-analysis-container').innerHTML = `
+          <div class="grid grid-cols-2 gap-2.5 text-center">
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/70">
+              <div class="text-[11px] text-slate-500">${r.csaLiveStats.latestYear} 统计周期总立案数</div>
+              <div class="text-base font-bold text-slate-900 mt-0.5">${r.csaLiveStats.totalOffences.toLocaleString()} 宗</div>
+            </div>
+            <div class="p-3 rounded-xl bg-rose-50/70 border border-rose-200/80">
+              <div class="text-[11px] text-rose-700 font-semibold">入室盗窃类 (Burglary)</div>
+              <div class="text-base font-bold text-rose-900 mt-0.5">${r.csaLiveStats.burglaryOffences.toLocaleString()} 宗</div>
+            </div>
+          </div>
+          <div class="flex items-center justify-between text-xs bg-slate-50 px-3.5 py-2.5 rounded-xl border border-slate-200/80">
+            <span class="text-slate-600">查看完整分项与历年对比（${r.suburb}）：</span>
+            <a href="${csaUrl}" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shrink-0 transition">
+              CSA 官网查看 ↗
+            </a>
+          </div>
+        `;
+      } else {
+        if (crimeSubEl) crimeSubEl.textContent = 'CSA 维州犯罪统计局 · 官方原始统计直达';
+        crimeBadge.textContent = '直达 CSA 官网核验';
+        crimeBadge.className = 'px-2.5 py-1 rounded-xl text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200 shrink-0';
+
+        document.getElementById('crime-analysis-container').innerHTML = `
+          <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+            <div>
+              <div class="font-bold text-slate-900">维州犯罪统计局 (Crime Statistics Agency Victoria)</div>
+              <div class="text-[11px] text-slate-500 mt-0.5">输入 <strong>${r.suburb}${r.postcode ? ' ' + r.postcode : ''}</strong> 或 <strong>${r.lga}</strong> 查看最新官方犯罪率与入室盗窃数据</div>
+            </div>
+            <a href="${csaUrl}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shrink-0 text-center transition">
+              前往 CSA 官网 ↗
+            </a>
+          </div>
+        `;
+      }
+
+      // =====================================================================
+      // 卡片 05：附近公屋与社会住房分布（不编造百分比，直达 Homes Victoria 官方平台）
+      // =====================================================================
       const shBadge = document.getElementById('social-housing-badge');
-      shBadge.textContent = `${sh.badge} (${sh.ratio})`;
-      shBadge.className = sh.riskLevel === 'green'
-        ? 'px-2.5 py-1 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0'
-        : 'px-2.5 py-1 rounded-xl text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200 shrink-0';
+      shBadge.textContent = '直达官方机构核验';
+      shBadge.className = 'px-2.5 py-1 rounded-xl text-xs font-bold bg-orange-50 text-orange-700 border border-orange-200 shrink-0';
 
       document.getElementById('social-housing-container').innerHTML = `
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-          <div class="p-3 rounded-xl bg-orange-50/60 border border-orange-200/70">
-            <div class="text-[11px] text-orange-800">本区社会住房占比</div>
-            <div class="text-base font-bold text-orange-950 mt-0.5">${sh.ratio} <span class="text-[11px] font-normal text-slate-500">(均值 ${sh.melbAvg})</span></div>
+        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+          <div>
+            <div class="font-bold text-slate-900">维州社会住房官方机构 (Homes Victoria) & ABS 租赁类型统计</div>
+            <div class="text-[11px] text-slate-500 mt-0.5">本工具不编造街区公屋比例，请通过维州政府 Homes Victoria 或 ABS 人口普查（Tenure & Landlord Type）核查 <strong>${r.suburb}</strong> 官方数据</div>
           </div>
-          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/70">
-            <div class="text-[11px] text-slate-500">500m 核心步行圈</div>
-            <div class="text-xs font-bold text-slate-900 mt-1">${sh.dist500m}</div>
-          </div>
-          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/70">
-            <div class="text-[11px] text-slate-500">1km 延伸生活圈</div>
-            <div class="text-xs font-bold text-slate-900 mt-1">${sh.dist1km}</div>
-          </div>
-        </div>
-        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/70 text-xs text-slate-700 leading-relaxed">
-          <div><strong>参考点位：</strong>${(sh.estates || []).join('；')}</div>
-          <div class="mt-1">${sh.note}</div>
+          <a href="https://www.homes.vic.gov.au/" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-lg bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs shrink-0 text-center transition">
+            Homes Victoria ↗
+          </a>
         </div>
       `;
 
-      // 卡片 06：周边已公开开发项目情况
-      const dp = r.devProjects;
-      document.getElementById('dev-projects-badge').textContent = dp.statusBadge;
-      document.getElementById('dev-projects-container').innerHTML = (dp.projects || []).map(p => `
-        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs space-y-1.5">
-          <div class="flex flex-wrap items-center justify-between gap-1.5">
-            <div class="flex items-center gap-2">
-              <span class="px-2 py-0.5 rounded bg-cyan-100 text-cyan-800 font-mono font-bold text-[11px]">${p.permit}</span>
-              <span class="font-bold text-slate-900">${p.name}</span>
-            </div>
-            <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-white border border-slate-200 text-slate-700">${p.dist} · ${p.status}</span>
+      // =====================================================================
+      // 卡片 06：周边已公开开发项目情况（不编造 Permit 编号，直达市政厅规划公示）
+      // =====================================================================
+      document.getElementById('dev-projects-badge').textContent = '直达市政厅公示库';
+      const planningAlertsUrl = `https://www.planningalerts.org.au/applications?address=${encodeURIComponent(r.address)}`;
+      document.getElementById('dev-projects-container').innerHTML = `
+        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+          <div>
+            <div class="font-bold text-slate-900">周边公开规划许可申请 (Planning Permits · ${r.lga})</div>
+            <div class="text-[11px] text-slate-500 mt-0.5">实时查询 <strong>${r.address}</strong> 周边正在公示或近期获批的市政厅开发申请</div>
           </div>
-          <p class="text-slate-600 leading-relaxed"><strong>对本物业影响：</strong>${p.impact}</p>
+          <a href="${planningAlertsUrl}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white font-bold text-xs shrink-0 text-center transition">
+            查询周边批文 ↗
+          </a>
         </div>
-      `).join('');
+      `;
 
-      // 卡片 07：该区域过去 10 年交易统计（以 realestate.com.au / property.com.au 官方 Suburb Profile 为准）
-      const mk = r.market;
-      const isVerified = Boolean(mk.isVerifiedRecord);
-      const rawSeries = (mk.areaStats10y && mk.areaStats10y.length > 0)
-        ? mk.areaStats10y
-        : buildArea10YearSeries(mk.avmMid, 350);
-      // 仅展示 2016–2025 历史十年走势参考；2026 实时滚动 12 个月涨跌幅（如 +0.8%）以 realestate.com.au / property.com.au 实时大盘为准，避免模型推算偏差
-      const areaSeries = rawSeries.filter(pt => parseInt(pt.year, 10) <= 2025);
+      // =====================================================================
+      // 卡片 07：该区域过去 10 年交易统计（零编造，直接提供三大官方 Suburb Profile 链接）
+      // =====================================================================
+      const suburbSlug = r.postcode
+        ? `${r.suburb.toLowerCase().replace(/\s+/g, '-')}-${r.postcode}`
+        : r.suburb.toLowerCase().replace(/\s+/g, '-');
+      const reaSuburbUrl = `https://www.realestate.com.au/vic/${suburbSlug}/`;
+      const propComSuburbUrl = `https://www.property.com.au/vic/${suburbSlug}/`;
+      const domainSuburbUrl = r.postcode
+        ? `https://www.domain.com.au/suburb-profile/${r.suburb.toLowerCase().replace(/\s+/g, '-')}-vic-${r.postcode}`
+        : `https://www.domain.com.au/suburb-profile/${r.suburb.toLowerCase().replace(/\s+/g, '-')}-vic`;
 
-      const startStat = areaSeries[0];
-      const endStat = areaSeries[areaSeries.length - 1];
-      const tenYearGrowthPct = (((endStat.median - startStat.median) / startStat.median) * 100).toFixed(1);
-      const maxMedian = Math.max(...areaSeries.map(d => d.median));
-
-      const suburbSlug = `${r.suburb.toLowerCase().replace(/\s+/g, '-')}-${r.postcode}`;
-      const reaLookupUrl = `https://www.realestate.com.au/vic/${suburbSlug}/`;
-      const domainLookupUrl = `https://www.domain.com.au/suburb-profile/${r.suburb.toLowerCase().replace(/\s+/g, '-')}-vic-${r.postcode}`;
-      const propComLookupUrl = `https://www.property.com.au/vic/${suburbSlug}/`;
-
-      document.getElementById('sales-subtitle-addr').textContent = `${r.suburb} VIC ${r.postcode} 过去 10 年区域大盘 · 实时滚动 12 个月涨幅以 realestate.com.au & property.com.au 为准`;
-
+      document.getElementById('sales-subtitle-addr').textContent = `${r.suburb}${r.postcode ? ' VIC ' + r.postcode : ''} · 直达官网查看最新中位价、12个月涨幅及过去 10 年走势图`;
       const salesBadge = document.getElementById('sales-growth-badge');
       salesBadge.className = 'px-2.5 py-1 rounded-xl text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200 shrink-0';
-      salesBadge.textContent = '以 PropTrack 官网为准';
-
-      // 2016–2025 历史十年柱状参考图
-      const barsHtml = areaSeries.map((pt, idx) => {
-        const heightPct = Math.max(22, Math.round((pt.median / maxMedian) * 100));
-        const isLatest = idx === areaSeries.length - 1;
-        const labelTop = pt.median >= 1000000
-          ? `$${(pt.median / 1000000).toFixed(2)}m`
-          : `$${(pt.median / 10000).toFixed(1)}万`;
-        return `
-          <div class="flex flex-col items-center justify-end h-full group" title="${pt.year}年参考中位价：$${pt.median.toLocaleString()}">
-            <span class="text-[9px] sm:text-[10px] font-bold ${isLatest ? 'text-blue-700' : 'text-slate-500'} mb-1 whitespace-nowrap">${labelTop}</span>
-            <div class="w-full max-w-[26px] rounded-t-md transition-all duration-300 ${isLatest ? 'bg-blue-600 shadow-sm' : 'bg-blue-400/50 group-hover:bg-blue-500'}" style="height: ${heightPct}%"></div>
-            <span class="text-[9px] sm:text-[10px] ${isLatest ? 'font-bold text-slate-900' : 'text-slate-400'} mt-1">${pt.year.slice(2)}</span>
-          </div>
-        `;
-      }).join('');
-
-      // 2016–2025 逐年历史中位价参考明细（不虚构 2026 实时滚动涨跌幅）
-      const keyRowsHtml = areaSeries.map((row, idx) => {
-        const prevYearObj = idx > 0 ? areaSeries[idx - 1] : null;
-        const yoyText = prevYearObj
-          ? `${row.median >= prevYearObj.median ? '+' : ''}${(((row.median - prevYearObj.median) / prevYearObj.median) * 100).toFixed(1)}%`
-          : '2016 基准';
-        const yoyPositive = prevYearObj ? row.median >= prevYearObj.median : true;
-        return `
-          <div class="px-3 py-2 flex items-center justify-between gap-2 text-xs ${idx === areaSeries.length - 1 ? 'bg-blue-50/40 font-semibold' : 'bg-white'}">
-            <span class="font-bold text-slate-800 w-14">${row.year} 年</span>
-            <span class="font-bold text-slate-900">$${row.median.toLocaleString()}</span>
-            <span class="px-2 py-0.5 rounded text-[10px] font-semibold ${prevYearObj ? (yoyPositive ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700') : 'bg-slate-100 text-slate-600'}">
-              年度变化 ${yoyText}
-            </span>
-            <span class="text-slate-500 text-[11px] text-right">历史参考</span>
-          </div>
-        `;
-      }).join('');
+      salesBadge.textContent = '直达官网原图';
 
       document.getElementById('sales-history-container').innerHTML = `
-        <!-- 实时最新中位价与过去 12 个月涨跌幅：直达 realestate.com.au & property.com.au 官方 Suburb Profile -->
-        <div class="p-3.5 rounded-xl bg-gradient-to-r from-rose-50/80 via-blue-50/70 to-indigo-50/80 border border-blue-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <div class="text-xs font-bold text-slate-900">📊 ${r.suburb} (${r.postcode}) 实时中位价与过去 12 个月涨幅</div>
-            <p class="text-[11px] text-slate-600 mt-0.5">避免缓存与估算偏差，请直接点击右侧按钮查看 PropTrack 官方最新滚动 12 个月数据：</p>
-          </div>
-          <div class="flex flex-wrap gap-2 shrink-0">
-            <a href="${reaLookupUrl}" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-sm transition">
-              realestate.com.au ↗
+        <div class="divide-y divide-slate-200/80 border border-slate-200 rounded-xl overflow-hidden bg-white">
+          <div class="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-1.5">
+                <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-800">平台 1</span>
+                <span class="text-xs sm:text-sm font-bold text-slate-900">realestate.com.au Suburb Profile (PropTrack)</span>
+              </div>
+              <div class="text-[11px] text-slate-500 mt-0.5">查看 <strong>${r.suburb}</strong> 独立屋/单元房最新中位价、过去 12 个月涨跌幅及历年走势</div>
+            </div>
+            <a href="${reaSuburbUrl}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shrink-0 text-center transition">
+              前往查看 ↗
             </a>
-            <a href="${propComLookupUrl}" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-sm transition">
-              property.com.au ↗
+          </div>
+
+          <div class="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-1.5">
+                <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-100 text-blue-800">平台 2</span>
+                <span class="text-xs sm:text-sm font-bold text-slate-900">property.com.au Suburb Market Data</span>
+              </div>
+              <div class="text-[11px] text-slate-500 mt-0.5">查看 <strong>${r.suburb}</strong> 过去 10 年年度中位价曲线、成交量与租金回报率</div>
+            </div>
+            <a href="${propComSuburbUrl}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shrink-0 text-center transition">
+              前往查看 ↗
             </a>
           </div>
-        </div>
 
-        <!-- 2016–2025 历史十年走势参考图 -->
-        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80">
-          <div class="flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-500 mb-2">
-            <span class="font-bold text-slate-700">${r.suburb} 独立屋 10 年历史价格走势参考 (2016–2025)</span>
-            <span>十年历史参考累计 +${tenYearGrowthPct}%</span>
-          </div>
-          <div class="grid grid-cols-10 gap-1 sm:gap-1.5 items-end h-36 pt-3">
-            ${barsHtml}
-          </div>
-        </div>
-
-        <!-- 2016–2025 逐年历史中位价参考列表 -->
-        <div class="border border-slate-200 rounded-xl overflow-hidden">
-          <div class="px-3 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-[11px] font-bold text-slate-600">
-            <span>过去 10 年逐年中位价参考 (2016–2025)</span>
-            <a href="${domainLookupUrl}" target="_blank" rel="noopener noreferrer" class="text-emerald-700 hover:underline">Domain Suburb Profile ↗</a>
-          </div>
-          <div class="divide-y divide-slate-100">
-            ${keyRowsHtml}
+          <div class="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-1.5">
+                <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">平台 3</span>
+                <span class="text-xs sm:text-sm font-bold text-slate-900">Domain Suburb Profile</span>
+              </div>
+              <div class="text-[11px] text-slate-500 mt-0.5">查看 <strong>${r.suburb}</strong> 历年拍卖清空率、年度中位价及成交统计</div>
+            </div>
+            <a href="${domainSuburbUrl}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shrink-0 text-center transition">
+              前往查看 ↗
+            </a>
           </div>
         </div>
       `;
 
-      // 卡片 08：市场估价（三大平台全部直接指向对应这套门牌房产的精确 Property Profile URL）
+      // =====================================================================
+      // 卡片 08：市场估价（提供该套具体门牌房产在三大估价网站的精确直达链接）
+      // =====================================================================
       const streetOnlyPart = (r.address.split(',')[0] || r.address).trim();
       const abbrStreetPart = toAuStreetAbbr(streetOnlyPart);
       const abbrStreetSlug = abbrStreetPart.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -2598,199 +1144,72 @@
       const reaExactSlug = `${abbrStreetPart}-${r.suburb}-vic-${r.postcode}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
       const hasStreetNum = /^\d/.test(streetOnlyPart);
 
-      // 1. realestate.com.au: https://www.realestate.com.au/property/{num}-{street-abbr}-{suburb}-vic-{postcode}/
-      const reaPropUrl = hasStreetNum && abbrStreetSlug
-        ? `https://www.realestate.com.au/property/${reaExactSlug}/`
-        : `https://www.realestate.com.au/vic/${suburbSlug}/`;
+      const reaPropUrl = r.reaExactUrl
+        || (hasStreetNum && abbrStreetSlug && r.postcode
+          ? `https://www.realestate.com.au/property/${reaExactSlug}/`
+          : reaSuburbUrl);
 
-      // 2. property.com.au: 优先使用后端精确检索到的带 PID 单套房产直达链接；若未命中 PID，则直接通过 Google 站内精准定位该门牌档案
-      let propComPropertyUrl = r.propComExactUrl
+      // property.com.au 单套房产带 PID 链接（若后端解析到则直达，否则通过站内精确门牌搜索直达该套房产）
+      const propComPropertyUrl = r.propComExactUrl
         || (hasStreetNum
           ? `https://www.google.com/search?q=${encodeURIComponent(`site:property.com.au "${streetOnlyPart}" "${r.suburb}" ${r.postcode}`)}`
-          : `https://www.property.com.au/vic/${suburbSlug}/`);
+          : propComSuburbUrl);
 
-      // 3. Domain: https://www.domain.com.au/property-profile/{num}-{street-full}-{suburb}-vic-{postcode}
-      const domainPropUrl = hasStreetNum && abbrStreetSlug
+      const domainPropUrl = hasStreetNum && abbrStreetSlug && r.postcode
         ? `https://www.domain.com.au/property-profile/${domainFullSlug}`
-        : `https://www.domain.com.au/suburb-profile/${r.suburb.toLowerCase().replace(/\s+/g, '-')}-vic-${r.postcode}`;
-
-      function resolvePlatformLink(v) {
-        if (v && typeof v.url === 'string' && /^https?:\/\//i.test(v.url)) return v.url;
-        const src = (v && v.source) ? v.source.toLowerCase() : '';
-        if (src.includes('realestate')) return reaPropUrl;
-        if (src.includes('property.com')) return propComPropertyUrl;
-        if (src.includes('domain')) return domainPropUrl;
-        return '';
-      }
+        : domainSuburbUrl;
 
       const avmSubAddr = document.getElementById('avm-subtitle-addr');
       if (avmSubAddr) {
-        avmSubAddr.textContent = mk.specs
-          ? `${r.address}（${mk.specs}）· 已检索 3+ 主流估价平台`
-          : `针对 ${r.address} 检索至少 3 个估价平台 · 仅显示可查到的结果与链接`;
+        avmSubAddr.textContent = `针对 ${r.address} · 提供三大估价官网直达链接`;
       }
 
       const avmBadge = document.getElementById('avm-confidence-badge');
-      const hasLiveOrVerifiedPropAvm = isVerified || Boolean(r.isLiveVerified);
+      avmBadge.className = 'px-2.5 py-1 rounded-xl text-xs font-bold bg-violet-50 text-violet-700 border border-violet-200 shrink-0';
+      avmBadge.textContent = '直达 3 大估价官网';
 
-      if (hasLiveOrVerifiedPropAvm) {
-        const valList = mk.valuations || [];
-        // 仅保留能够查询到具体估价（mid > 0）且有有效链接的平台
-        const foundVals = valList.filter(v => v && typeof v.mid === 'number' && v.mid > 0 && resolvePlatformLink(v));
-        const consensusMid = foundVals.length > 0
-          ? Math.round(foundVals.reduce((acc, v) => acc + v.mid, 0) / foundVals.length)
-          : null;
-        const consensusLow = foundVals.length > 0
-          ? Math.min(...foundVals.map(v => (typeof v.low === 'number' && v.low > 0) ? v.low : v.mid))
-          : null;
-        const consensusHigh = foundVals.length > 0
-          ? Math.max(...foundVals.map(v => (typeof v.high === 'number' && v.high > 0) ? v.high : v.mid))
-          : null;
-        const landUnitPrice = (mk.landSqm && consensusMid) ? Math.round(consensusMid / mk.landSqm) : 0;
-
-        if (foundVals.length > 0) {
-          avmBadge.className = 'px-2.5 py-1 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0';
-          avmBadge.textContent = `✓ 已查到 ${foundVals.length} 个平台估价`;
-
-          document.getElementById('avm-valuation-container').innerHTML = `
-            <div class="p-4 rounded-xl bg-gradient-to-r from-violet-50 to-indigo-50 border border-violet-200/80">
-              <div class="flex flex-wrap items-center justify-between gap-1 text-xs text-violet-800 font-semibold">
-                <span>多平台综合市场估价 (${r.address})</span>
-                <span>${mk.specs ? mk.specs.replace(/·\s*土地\s*\d+㎡\s*/g, '') : `${r.zoneCode} 规划分区`}</span>
+      document.getElementById('avm-valuation-container').innerHTML = `
+        <div class="divide-y divide-slate-200/80 border border-slate-200 rounded-xl overflow-hidden bg-white">
+          <div class="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-1.5">
+                <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-800">平台 1</span>
+                <span class="text-xs sm:text-sm font-bold text-slate-900">realestate.com.au (realEstimate™ / PropTrack)</span>
               </div>
-              <div class="text-2xl font-bold text-violet-950 mt-1">$${consensusMid.toLocaleString()}</div>
-              <div class="mt-2.5">
-                <div class="flex justify-between text-[11px] text-slate-600 mb-1">
-                  <span>估价下限: <strong>$${consensusLow.toLocaleString()}</strong></span>
-                  <span>估价上限: <strong>$${consensusHigh.toLocaleString()}</strong></span>
-                </div>
-                <div class="w-full h-2 bg-violet-200 rounded-full overflow-hidden flex">
-                  <div class="w-1/4 bg-violet-300"></div>
-                  <div class="w-2/4 bg-violet-600"></div>
-                  <div class="w-1/4 bg-violet-400"></div>
-                </div>
-              </div>
+              <div class="text-[11px] text-slate-500 mt-0.5">直达查看 <strong>${r.address}</strong> 的独立估价区间、土地面积与历史成交</div>
             </div>
-
-            <div class="divide-y divide-slate-200/80 border border-slate-200 rounded-xl overflow-hidden bg-white">
-              ${foundVals.map((v, idx) => {
-                const targetUrl = resolvePlatformLink(v);
-                return `
-                  <div class="p-3.5 ${idx === 0 ? 'bg-violet-50/30' : 'bg-white'} flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div class="min-w-0">
-                      <div class="flex flex-wrap items-center gap-1.5">
-                        <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-violet-100 text-violet-800">平台 ${idx + 1}</span>
-                        <span class="text-xs sm:text-sm font-bold text-slate-900">${v.source}</span>
-                        ${v.updated ? `<span class="text-[10px] text-slate-400">· ${v.updated}</span>` : ''}
-                      </div>
-                      <div class="text-sm font-bold text-violet-900 mt-1">
-                        $${v.mid.toLocaleString()}
-                        <span class="text-[11px] font-normal text-slate-500">
-                          (区间 $${((v.low || v.mid) / 10000).toFixed(1)}万–$${((v.high || v.mid) / 10000).toFixed(1)}万${v.rent ? ` · 租 $${v.rent}/周` : ''})
-                        </span>
-                      </div>
-                      ${v.note ? `<div class="text-[11px] text-slate-500 mt-0.5">${v.note}</div>` : ''}
-                    </div>
-                    <a href="${targetUrl}" target="_blank" rel="noopener noreferrer" onclick="openExternalValuationLink(event, '${targetUrl}', '${v.source.replace(/'/g, "")}')" class="px-3.5 py-1.5 rounded-lg bg-violet-50 hover:bg-violet-100 text-violet-700 border border-violet-200 font-bold text-xs shrink-0 text-center transition">
-                      查看原档 ↗
-                    </a>
-                  </div>
-                `;
-              }).join('')}
-            </div>
-          `;
-        } else {
-          avmBadge.className = 'px-2.5 py-1 rounded-xl text-xs font-bold bg-violet-50 text-violet-700 border border-violet-200 shrink-0';
-          avmBadge.textContent = '直达 3 大估价官网核验';
-          document.getElementById('avm-valuation-container').innerHTML = `
-            <div class="divide-y divide-slate-200/80 border border-slate-200 rounded-xl overflow-hidden bg-white">
-              <div class="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div>
-                  <div class="flex items-center gap-1.5">
-                    <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-800">平台 1</span>
-                    <span class="text-xs sm:text-sm font-bold text-slate-900">realestate.com.au (realEstimate™ / PropTrack)</span>
-                  </div>
-                  <div class="text-[11px] text-slate-500 mt-0.5">直达查看 ${r.address} 的独立估价区间与周租评估</div>
-                </div>
-                <a href="${reaPropUrl}" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs shrink-0 text-center transition">
-                  前往官网查看 ↗
-                </a>
-              </div>
-              <div class="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div>
-                  <div class="flex items-center gap-1.5">
-                    <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-100 text-blue-800">平台 2</span>
-                    <span class="text-xs sm:text-sm font-bold text-slate-900">property.com.au (PropTrack 独立地块模型)</span>
-                  </div>
-                  <div class="text-[11px] text-slate-500 mt-0.5">直达查看 ${r.address} 的地块档案与独立市场估值</div>
-                </div>
-                <a href="${propComPropertyUrl}" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-bold text-xs shrink-0 text-center transition">
-                  前往官网查看 ↗
-                </a>
-              </div>
-              <div class="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div>
-                  <div class="flex items-center gap-1.5">
-                    <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">平台 3</span>
-                    <span class="text-xs sm:text-sm font-bold text-slate-900">Domain (Domain Property Profile)</span>
-                  </div>
-                  <div class="text-[11px] text-slate-500 mt-0.5">直达查看 ${r.address} 的 Domain 独立市场估价区间</div>
-                </div>
-                <a href="${domainPropUrl}" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold text-xs shrink-0 text-center transition">
-                  前往官网查看 ↗
-                </a>
-              </div>
-            </div>
-          `;
-        }
-      } else {
-        // 本地静态/云端检索返回前：提供 3 家主流估价网站的直达检索入口
-        avmBadge.className = 'px-2.5 py-1 rounded-xl text-xs font-bold bg-violet-50 text-violet-700 border border-violet-200 shrink-0';
-        avmBadge.textContent = '3 大估价平台检索';
-
-        document.getElementById('avm-valuation-container').innerHTML = `
-          <div class="divide-y divide-slate-200/80 border border-slate-200 rounded-xl overflow-hidden bg-white">
-            <div class="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div>
-                <div class="flex items-center gap-1.5">
-                  <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-800">平台 1</span>
-                  <span class="text-xs sm:text-sm font-bold text-slate-900">realestate.com.au (realEstimate™ / PropTrack)</span>
-                </div>
-                <div class="text-[11px] text-slate-500 mt-0.5">查询 ${r.address} 的独立估价区间与周租评估</div>
-              </div>
-              <a href="${reaPropUrl}" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs shrink-0 text-center transition">
-                前往查询 ↗
-              </a>
-            </div>
-
-            <div class="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div>
-                <div class="flex items-center gap-1.5">
-                  <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-100 text-blue-800">平台 2</span>
-                  <span class="text-xs sm:text-sm font-bold text-slate-900">property.com.au (PropTrack 独立地块模型)</span>
-                </div>
-                <div class="text-[11px] text-slate-500 mt-0.5">查询 ${r.address} 的地块档案与独立市场估值</div>
-              </div>
-              <a href="${propComPropertyUrl}" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-bold text-xs shrink-0 text-center transition">
-                前往查询 ↗
-              </a>
-            </div>
-
-            <div class="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div>
-                <div class="flex items-center gap-1.5">
-                  <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">平台 3</span>
-                  <span class="text-xs sm:text-sm font-bold text-slate-900">Domain (Domain Property Profile)</span>
-                </div>
-                <div class="text-[11px] text-slate-500 mt-0.5">查询 ${r.address} 的 Domain 独立市场估价区间</div>
-              </div>
-              <a href="${domainPropUrl}" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold text-xs shrink-0 text-center transition">
-                前往查询 ↗
-              </a>
-            </div>
+            <a href="${reaPropUrl}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs shrink-0 text-center transition">
+              前往官网查看 ↗
+            </a>
           </div>
-        `;
-      }
+
+          <div class="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-1.5">
+                <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-100 text-blue-800">平台 2</span>
+                <span class="text-xs sm:text-sm font-bold text-slate-900">property.com.au (PropTrack 独立地块模型)</span>
+              </div>
+              <div class="text-[11px] text-slate-500 mt-0.5">直达查看 <strong>${r.address}</strong> 的地块档案、独立市场估值与周租评估</div>
+            </div>
+            <a href="${propComPropertyUrl}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-bold text-xs shrink-0 text-center transition">
+              前往官网查看 ↗
+            </a>
+          </div>
+
+          <div class="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-1.5">
+                <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">平台 3</span>
+                <span class="text-xs sm:text-sm font-bold text-slate-900">Domain (Domain Property Profile)</span>
+              </div>
+              <div class="text-[11px] text-slate-500 mt-0.5">直达查看 <strong>${r.address}</strong> 的 Domain 独立市场估价区间与历史档案</div>
+            </div>
+            <a href="${domainPropUrl}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold text-xs shrink-0 text-center transition">
+              前往官网查看 ↗
+            </a>
+          </div>
+        </div>
+      `;
 
       // 卡片 09：租金预估与投资收益精算器
       renderYieldCalculator();
@@ -3025,62 +1444,37 @@
         return;
       }
       const r = currentAnalysis;
-      const overlaysText = r.overlays.length === 0
-        ? '无文物/洪水/山火叠加层限制'
-        : r.overlays.map(o => `${o.code} (${o.title})`).join('、');
-
-      const devSummary = (r.devProjects.projects || []).map(p => `${p.permit} ${p.name}(${p.dist})`).join('；');
-      const areaSeries = (r.market.areaStats10y && r.market.areaStats10y.length > 0)
-        ? r.market.areaStats10y
-        : buildArea10YearSeries(r.market.avmMid, 350);
-      const startStat = areaSeries[0];
-      const endStat = areaSeries[areaSeries.length - 1];
-      const totalGrowthPct = (((endStat.median - startStat.median) / startStat.median) * 100).toFixed(1);
-      const cagrPct = ((Math.pow(endStat.median / startStat.median, 1 / 10) - 1) * 100).toFixed(1);
-      const areaStatsSummary = `${r.suburb} 2016年中位价 $${startStat.median.toLocaleString()}（成交${startStat.volume}套） → 2026年中位价 $${endStat.median.toLocaleString()}（成交${endStat.volume}套），10年累计涨幅 +${totalGrowthPct}%（年均复合 +${cagrPct}%）`;
+      const schoolLine = (r.schools && r.schools.length > 0)
+        ? r.schools.join(' / ')
+        : '请前往 findmyschool.vic.gov.au 核查';
+      const zoneLine = r.zoneCode
+        ? `${r.zoneCode} (${r.zoneInfo.title}) · 叠加层：${r.overlays.length === 0 ? '无红线叠加层' : r.overlays.map(o => o.code).join('、')}`
+        : '请前往 VicPlan 官方规划地图核查';
+      const transitLine = [...(r.stations || []), ...(r.markets || [])].join(' · ') || '详见 Google 地图与 PTV 官网';
+      const crimeLine = (r.csaLiveStats && r.csaLiveStats.totalOffences > 0)
+        ? `CSA ${r.csaLiveStats.latestYear}年度总立案 ${r.csaLiveStats.totalOffences} 宗（入室盗窃类 ${r.csaLiveStats.burglaryOffences} 宗）`
+        : '请前往 crimestatistics.vic.gov.au 核查';
 
       const calc = r.calcSnapshot;
       const calcSummaryText = calc
         ? `按买入价 $${calc.price.toLocaleString()}、周租 $${calc.weeklyRent}/周计，毛回报率 ${calc.grossYield}%，净回报率 ${calc.netYield}%`
-        : '需手动输入相关数值测算';
+        : '待手动输入数值测算';
 
-      const hasPropAvm = Boolean(r.isVerifiedProperty || r.isLiveVerified);
-      const foundItems = hasPropAvm
-        ? (r.market.valuations || []).filter(v => v && typeof v.mid === 'number' && v.mid > 0)
-        : [];
-      const valLines = foundItems.length > 0
-        ? foundItems.map(v => `${v.source} $${v.mid.toLocaleString()} (区间 $${((v.low||v.mid)/10000).toFixed(1)}万-$${((v.high||v.mid)/10000).toFixed(1)}万${v.rent ? `, 租 $${v.rent}/周` : ''})`).join('；')
-        : `需查询 realestate.com.au / property.com.au / Domain 核验 ${r.address}`;
-
-      const summary = `【Terry的房产检索工具 · 房屋深度尽调报告】
+      const summary = `【Terry的房产检索工具 · 房屋尽调核验摘要】
 📍 目标地址：${r.address}
 🏛 所属市政厅：${r.lga}
 
-1️⃣ 公校学区参考：${r.schools.join(' / ')}
-2️⃣ 土地规划红线：${r.zoneCode} (${r.zoneInfo.title}) · 叠加层：${overlaysText}
-3️⃣ 交通与华人生活：${r.stations[0]} · ${r.markets[0]}（华裔占比 ${r.chineseRatio}，自住率 ${r.ownerRatio}）
-4️⃣ 治安与入室盗窃：总犯罪率 ${r.crime.totalRate}/10万人（均值 ${r.crime.melbAvg}），入室盗窃率 ${r.crime.burglaryRate}/10万人（均值 ${r.crime.melbBurglaryAvg}）
-5️⃣ 附近公屋分布：本区社会住房占比 ${r.socialHousing.ratio}（均值 ${r.socialHousing.melbAvg}），500m内：${r.socialHousing.dist500m}
-6️⃣ 周边公开开发项目：${devSummary}
-7️⃣ 该区域过去10年交易统计：${areaStatsSummary}
-8️⃣ 市场估价：${valLines}
-9️⃣ 租金与投资回报：${calcSummaryText}
+1️⃣ 公校学区：${schoolLine}
+2️⃣ 土地规划：${zoneLine}
+3️⃣ 周边交通商圈：${transitLine}
+4️⃣ 治安统计：${crimeLine}
+5️⃣ 市场估价与区域行情：请查阅 realestate.com.au / property.com.au / Domain 对应门牌档案
+6️⃣ 租金回报测算：${calcSummaryText}
 
-⚠️ 免责声明：以上数据由 AI 自动截取公开信息生成，不保证真实性与准确性，请自行向官方机构核实。
+⚠️ 声明：本工具不编造未核实数字，具体交易决策前请向官方机构与持牌过户师核实。
 如果需要过户服务，请联系 Terry（添加微信：Terryatau）`;
 
       copyTextFallback(summary, '微信分析摘要已复制（含过户联系方式），可直接粘贴发送！');
-    }
-
-    function openExternalValuationLink(e, url, platformName) {
-      try {
-        const win = window.open(url, '_blank', 'noopener,noreferrer');
-        if (win) {
-          if (e) e.preventDefault();
-          return;
-        }
-      } catch (err) {}
-      copyTextFallback(url, `当前预览窗口限制直接弹窗，已复制 ${platformName} 查价链接，请粘贴到浏览器打开`);
     }
 
     function showToast(msg) {
@@ -3092,7 +1486,6 @@
       }, 3200);
     }
 
-    // 点击页面其他位置收起下拉列表
     document.addEventListener('click', function (e) {
       const container = document.getElementById('search-box-container');
       if (container && !container.contains(e.target)) {
@@ -3100,7 +1493,6 @@
       }
     });
 
-    // 初始化 Section 32 清单渲染
     window.addEventListener('DOMContentLoaded', () => {
       renderChecklist();
     });
