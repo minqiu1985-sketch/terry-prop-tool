@@ -1911,6 +1911,7 @@
         currentAnalysis.isLiveVerified = true;
         currentAnalysis.isVerifiedProperty = true;
         if (liveData.verifiedAt) currentAnalysis.verifiedAt = liveData.verifiedAt;
+        if (liveData.propComExactUrl) currentAnalysis.propComExactUrl = liveData.propComExactUrl;
         if (liveData.fullAddress) currentAnalysis.address = liveData.fullAddress;
         if (liveData.suburb) currentAnalysis.suburb = liveData.suburb;
         if (liveData.postcode) currentAnalysis.postcode = liveData.postcode;
@@ -2489,32 +2490,32 @@
         </div>
       `).join('');
 
-      // 卡片 07：该区域过去 10 年交易统计 (2016–2026)
+      // 卡片 07：该区域过去 10 年交易统计（以 realestate.com.au / property.com.au 官方 Suburb Profile 为准）
       const mk = r.market;
       const isVerified = Boolean(mk.isVerifiedRecord);
-      const areaSeries = (mk.areaStats10y && mk.areaStats10y.length > 0)
+      const rawSeries = (mk.areaStats10y && mk.areaStats10y.length > 0)
         ? mk.areaStats10y
         : buildArea10YearSeries(mk.avmMid, 350);
+      // 仅展示 2016–2025 历史十年走势参考；2026 实时滚动 12 个月涨跌幅（如 +0.8%）以 realestate.com.au / property.com.au 实时大盘为准，避免模型推算偏差
+      const areaSeries = rawSeries.filter(pt => parseInt(pt.year, 10) <= 2025);
 
       const startStat = areaSeries[0];
       const endStat = areaSeries[areaSeries.length - 1];
-      const totalGrowthPct = (((endStat.median - startStat.median) / startStat.median) * 100).toFixed(1);
-      const cagrPct = ((Math.pow(endStat.median / startStat.median, 1 / 10) - 1) * 100).toFixed(1);
+      const tenYearGrowthPct = (((endStat.median - startStat.median) / startStat.median) * 100).toFixed(1);
       const maxMedian = Math.max(...areaSeries.map(d => d.median));
 
-      const cleanSlug = r.address.toLowerCase().replace(/,/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
       const suburbSlug = `${r.suburb.toLowerCase().replace(/\s+/g, '-')}-${r.postcode}`;
       const reaLookupUrl = `https://www.realestate.com.au/vic/${suburbSlug}/`;
       const domainLookupUrl = `https://www.domain.com.au/suburb-profile/${r.suburb.toLowerCase().replace(/\s+/g, '-')}-vic-${r.postcode}`;
       const propComLookupUrl = `https://www.property.com.au/vic/${suburbSlug}/`;
 
-      document.getElementById('sales-subtitle-addr').textContent = `${r.suburb} VIC ${r.postcode} 近十年独立屋 (House) 中位价走势 · 以 realestate.com.au (PropTrack) Suburb Profile 为准`;
+      document.getElementById('sales-subtitle-addr').textContent = `${r.suburb} VIC ${r.postcode} 过去 10 年区域大盘 · 实时滚动 12 个月涨幅以 realestate.com.au & property.com.au 为准`;
 
       const salesBadge = document.getElementById('sales-growth-badge');
       salesBadge.className = 'px-2.5 py-1 rounded-xl text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200 shrink-0';
-      salesBadge.textContent = `10年累计 +${totalGrowthPct}% · 年均 +${cagrPct}%`;
+      salesBadge.textContent = '以 PropTrack 官网为准';
 
-      // 11 年柱状走势图（2016–2026）
+      // 2016–2025 历史十年柱状参考图
       const barsHtml = areaSeries.map((pt, idx) => {
         const heightPct = Math.max(22, Math.round((pt.median / maxMedian) * 100));
         const isLatest = idx === areaSeries.length - 1;
@@ -2522,83 +2523,69 @@
           ? `$${(pt.median / 1000000).toFixed(2)}m`
           : `$${(pt.median / 10000).toFixed(1)}万`;
         return `
-          <div class="flex flex-col items-center justify-end h-full group" title="${pt.year}年：中位价 $${pt.median.toLocaleString()} · 年成交 ${pt.volume} 套">
+          <div class="flex flex-col items-center justify-end h-full group" title="${pt.year}年参考中位价：$${pt.median.toLocaleString()}">
             <span class="text-[9px] sm:text-[10px] font-bold ${isLatest ? 'text-blue-700' : 'text-slate-500'} mb-1 whitespace-nowrap">${labelTop}</span>
-            <div class="w-full max-w-[24px] rounded-t-md transition-all duration-300 ${isLatest ? 'bg-blue-600 shadow-sm' : 'bg-blue-400/50 group-hover:bg-blue-500'}" style="height: ${heightPct}%"></div>
+            <div class="w-full max-w-[26px] rounded-t-md transition-all duration-300 ${isLatest ? 'bg-blue-600 shadow-sm' : 'bg-blue-400/50 group-hover:bg-blue-500'}" style="height: ${heightPct}%"></div>
             <span class="text-[9px] sm:text-[10px] ${isLatest ? 'font-bold text-slate-900' : 'text-slate-400'} mt-1">${pt.year.slice(2)}</span>
           </div>
         `;
       }).join('');
 
-      // 逐年交易统计明细（2016–2026 全部 11 个年份逐年完整展示）
+      // 2016–2025 逐年历史中位价参考明细（不虚构 2026 实时滚动涨跌幅）
       const keyRowsHtml = areaSeries.map((row, idx) => {
         const prevYearObj = idx > 0 ? areaSeries[idx - 1] : null;
         const yoyText = prevYearObj
           ? `${row.median >= prevYearObj.median ? '+' : ''}${(((row.median - prevYearObj.median) / prevYearObj.median) * 100).toFixed(1)}%`
-          : '基准起始';
+          : '2016 基准';
         const yoyPositive = prevYearObj ? row.median >= prevYearObj.median : true;
         return `
           <div class="px-3 py-2 flex items-center justify-between gap-2 text-xs ${idx === areaSeries.length - 1 ? 'bg-blue-50/40 font-semibold' : 'bg-white'}">
             <span class="font-bold text-slate-800 w-14">${row.year} 年</span>
             <span class="font-bold text-slate-900">$${row.median.toLocaleString()}</span>
             <span class="px-2 py-0.5 rounded text-[10px] font-semibold ${prevYearObj ? (yoyPositive ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700') : 'bg-slate-100 text-slate-600'}">
-              同比 ${yoyText}
+              年度变化 ${yoyText}
             </span>
-            <span class="text-slate-600 text-[11px] text-right">${row.volume > 0 ? '成交 <strong>' + row.volume + '</strong> 套' : 'PropTrack 口径'}</span>
+            <span class="text-slate-500 text-[11px] text-right">历史参考</span>
           </div>
         `;
       }).join('');
 
       document.getElementById('sales-history-container').innerHTML = `
-        <!-- 顶部 3 个核心指标小卡片 -->
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-center">
-          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/70">
-            <div class="text-[11px] text-slate-500">2016 年区域中位价</div>
-            <div class="text-base font-bold text-slate-900 mt-0.5">$${startStat.median.toLocaleString()}</div>
-            <div class="text-[10px] text-slate-400 mt-0.5">年成交 ${startStat.volume} 套</div>
+        <!-- 实时最新中位价与过去 12 个月涨跌幅：直达 realestate.com.au & property.com.au 官方 Suburb Profile -->
+        <div class="p-3.5 rounded-xl bg-gradient-to-r from-rose-50/80 via-blue-50/70 to-indigo-50/80 border border-blue-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div class="text-xs font-bold text-slate-900">📊 ${r.suburb} (${r.postcode}) 实时中位价与过去 12 个月涨幅</div>
+            <p class="text-[11px] text-slate-600 mt-0.5">避免缓存与估算偏差，请直接点击右侧按钮查看 PropTrack 官方最新滚动 12 个月数据：</p>
           </div>
-          <div class="p-3 rounded-xl bg-blue-50/70 border border-blue-200/80">
-            <div class="text-[11px] text-blue-700 font-semibold">2026 年最新中位价</div>
-            <div class="text-base font-bold text-blue-950 mt-0.5">$${endStat.median.toLocaleString()}</div>
-            <div class="text-[10px] text-blue-700 mt-0.5">年成交 ${endStat.volume} 套</div>
-          </div>
-          <div class="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200/80">
-            <div class="text-[11px] text-emerald-700 font-semibold">10 年累计总涨幅 & CAGR</div>
-            <div class="text-base font-bold text-emerald-900 mt-0.5">+${totalGrowthPct}%</div>
-            <div class="text-[10px] text-emerald-700 mt-0.5">年均复合增长率 ${cagrPct}%</div>
+          <div class="flex flex-wrap gap-2 shrink-0">
+            <a href="${reaLookupUrl}" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-sm transition">
+              realestate.com.au ↗
+            </a>
+            <a href="${propComLookupUrl}" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-sm transition">
+              property.com.au ↗
+            </a>
           </div>
         </div>
 
-        <!-- 2016–2026 共 11 个年份响应式柱状走势图 -->
+        <!-- 2016–2025 历史十年走势参考图 -->
         <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80">
           <div class="flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-500 mb-2">
-            <span class="font-bold text-slate-700">${r.suburb} 独立屋年度中位价走势 (2016–2026)</span>
-            <span>悬停柱体查看当年中位价与成交套数</span>
+            <span class="font-bold text-slate-700">${r.suburb} 独立屋 10 年历史价格走势参考 (2016–2025)</span>
+            <span>十年历史参考累计 +${tenYearGrowthPct}%</span>
           </div>
-          <div class="grid grid-cols-11 gap-1 sm:gap-1.5 items-end h-36 pt-3">
+          <div class="grid grid-cols-10 gap-1 sm:gap-1.5 items-end h-36 pt-3">
             ${barsHtml}
           </div>
         </div>
 
-        <!-- 紧凑关键年份交易统计明细列表 -->
+        <!-- 2016–2025 逐年历史中位价参考列表 -->
         <div class="border border-slate-200 rounded-xl overflow-hidden">
           <div class="px-3 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-[11px] font-bold text-slate-600">
-            <span>逐年区域交易统计明细 (2016–2026 全年序列)</span>
-            <span>口径：realestate.com.au 独立屋大盘</span>
+            <span>过去 10 年逐年中位价参考 (2016–2025)</span>
+            <a href="${domainLookupUrl}" target="_blank" rel="noopener noreferrer" class="text-emerald-700 hover:underline">Domain Suburb Profile ↗</a>
           </div>
           <div class="divide-y divide-slate-100">
             ${keyRowsHtml}
-          </div>
-        </div>
-
-        <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 bg-slate-50 px-3 py-2 rounded-xl border border-slate-200/70">
-          <span>核验 ${r.suburb} 官方区域大盘统计：</span>
-          <div class="flex flex-wrap gap-2 font-semibold">
-            <a href="${reaLookupUrl}" target="_blank" rel="noopener noreferrer" class="text-rose-700 hover:underline">realestate.com.au ↗</a>
-            <span>·</span>
-            <a href="${domainLookupUrl}" target="_blank" rel="noopener noreferrer" class="text-emerald-700 hover:underline">Domain Suburb Profile ↗</a>
-            <span>·</span>
-            <a href="${propComLookupUrl}" target="_blank" rel="noopener noreferrer" class="text-blue-700 hover:underline">property.com.au ↗</a>
           </div>
         </div>
       `;
@@ -2616,17 +2603,11 @@
         ? `https://www.realestate.com.au/property/${reaExactSlug}/`
         : `https://www.realestate.com.au/vic/${suburbSlug}/`;
 
-      // 2. property.com.au: 单套门牌 URL 必须带内部 PID，否则会 404；指向街道门牌总览页 `/vic/{suburb}-{postcode}/{street-abbr}/` 可直接点选该门牌估值
-      let propComPropertyUrl = `https://www.property.com.au/vic/${suburbSlug}/`;
-      if (abbrStreetSlug) {
-        const numMatch = abbrStreetPart.match(/^([0-9a-zA-Z\/\-]+)\s+(.+)$/);
-        const propRoadSlug = numMatch
-          ? numMatch[2].toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
-          : abbrStreetSlug;
-        if (propRoadSlug) {
-          propComPropertyUrl = `https://www.property.com.au/vic/${suburbSlug}/${propRoadSlug}/`;
-        }
-      }
+      // 2. property.com.au: 优先使用后端精确检索到的带 PID 单套房产直达链接；若未命中 PID，则直接通过 Google 站内精准定位该门牌档案
+      let propComPropertyUrl = r.propComExactUrl
+        || (hasStreetNum
+          ? `https://www.google.com/search?q=${encodeURIComponent(`site:property.com.au "${streetOnlyPart}" "${r.suburb}" ${r.postcode}`)}`
+          : `https://www.property.com.au/vic/${suburbSlug}/`);
 
       // 3. Domain: https://www.domain.com.au/property-profile/{num}-{street-full}-{suburb}-vic-{postcode}
       const domainPropUrl = hasStreetNum && abbrStreetSlug

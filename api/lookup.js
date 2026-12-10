@@ -485,6 +485,28 @@ async function queryVicVgv10YearStats(suburbName, signal) {
   }
 }
 
+// 7. 免注册解析 property.com.au 单套门牌精确带 PID 链接（DuckDuckGo Lite 轻量检索，2.5秒超时熔断）
+async function resolveExactPropertyComUrl(cleanAddress, signal) {
+  const streetPart = (cleanAddress.split(',')[0] || '').trim();
+  if (!/^\d/.test(streetPart)) return null;
+
+  try {
+    const query = `site:property.com.au/vic/ "${cleanAddress.replace(/\bVIC\b/i, '').trim()}"`;
+    const resp = await fetch(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+      },
+      signal
+    });
+    if (!resp.ok) return null;
+    const html = await resp.text();
+    const match = html.match(/https?:\/\/www\.property\.com\.au\/vic\/[a-z0-9\-]+\/[a-z0-9\-]+\/[a-z0-9\-]+-pid-\d+\//i);
+    return match ? match[0] : null;
+  } catch (e) {
+    return null;
+  }
+}
+
 export default async function handler(req, res) {
   try {
     const origin = req.headers.origin;
@@ -631,6 +653,7 @@ export default async function handler(req, res) {
     let realPois = null;
     let csaLiveStats = null;
     let vgvLive10y = null;
+    let exactPropComUrl = null;
     let geminiData = null;
 
     try {
@@ -649,6 +672,7 @@ export default async function handler(req, res) {
       const poisPromise = queryRealNearbyPoisByCoords(numLat, numLng, controller.signal);
       const csaCrimePromise = queryVicCsaCrimeStats(parsedSuburbGuess, '', parsedPcGuess, controller.signal);
       const vgv10yPromise = queryVicVgv10YearStats(parsedSuburbGuess, controller.signal);
+      const propComUrlPromise = resolveExactPropertyComUrl(cleanAddress, controller.signal);
 
       const aiPromise = (async () => {
         if (!GEMINI_KEY) return null;
@@ -763,13 +787,14 @@ export default async function handler(req, res) {
         return null;
       })();
 
-      [vicPlanning, vicParcel, vicSchools, realPois, csaLiveStats, vgvLive10y, geminiData] = await Promise.all([
+      [vicPlanning, vicParcel, vicSchools, realPois, csaLiveStats, vgvLive10y, exactPropComUrl, geminiData] = await Promise.all([
         planningPromise,
         parcelPromise,
         schoolsPromise,
         poisPromise,
         csaCrimePromise,
         vgv10yPromise,
+        propComUrlPromise,
         aiPromise
       ]);
     } finally {
@@ -847,6 +872,9 @@ export default async function handler(req, res) {
 
     // 6. 标注第 07 项数据口径为 realestate.com.au (PropTrack Suburb Profile)
     merged.areaStatsOfficialSource = 'realestate.com.au (PropTrack Suburb Profile)';
+    if (exactPropComUrl) {
+      merged.propComExactUrl = exactPropComUrl;
+    }
 
     // 估价保持现有方式
     merged.avmLow = null;
