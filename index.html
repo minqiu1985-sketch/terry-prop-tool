@@ -549,6 +549,15 @@
               <div id="overlays-container" class="space-y-2"></div>
             </div>
 
+            <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 bg-slate-50 px-3 py-2.5 rounded-xl border border-slate-200/80">
+              <span class="font-medium">维州官方规划与区划原图核验：</span>
+              <div class="flex flex-wrap gap-2.5 font-semibold">
+                <a href="https://mapshare.vic.gov.au/vicplan/" target="_blank" rel="noopener noreferrer" class="text-blue-700 hover:underline">VicPlan 官方规划地图 ↗</a>
+                <span>·</span>
+                <a href="https://www.planning.vic.gov.au/schemes-and-amendments/browse-planning-schemes" target="_blank" rel="noopener noreferrer" class="text-amber-700 hover:underline">维州规划法规库 ↗</a>
+              </div>
+            </div>
+
             <div class="flex items-start gap-2 p-3 rounded-xl bg-blue-50/70 border border-blue-100 text-[11px] text-blue-900 leading-relaxed">
               <svg class="w-4 h-4 text-blue-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -1520,6 +1529,16 @@
       return str.replace(/\b([a-zA-Z])([a-zA-Z]*)/g, (_, first, rest) => first.toUpperCase() + rest.toLowerCase());
     }
 
+    function toAuStreetAbbr(streetStr) {
+      const map = {
+        street: 'st', road: 'rd', avenue: 'ave', place: 'pl', drive: 'dr',
+        court: 'ct', crescent: 'cres', parade: 'pde', terrace: 'tce',
+        boulevard: 'blvd', highway: 'hwy', lane: 'ln', close: 'cl',
+        grove: 'gr', circuit: 'cct', way: 'way', rise: 'rise', view: 'view'
+      };
+      return streetStr.replace(/\b([a-zA-Z]+)\b/g, (m) => map[m.toLowerCase()] || m);
+    }
+
     function escapeRegExp(str) {
       return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     }
@@ -2263,6 +2282,10 @@
         <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/70 text-xs text-slate-700 leading-relaxed">
           <strong>治安研判与看房安防检查：</strong>${c.note}
         </div>
+        <div class="flex items-center justify-between text-[11px] text-slate-500 bg-slate-50 px-3 py-2 rounded-xl border border-slate-200/70">
+          <span>官方数据源：维州犯罪统计局 (Crime Statistics Agency)</span>
+          <a href="https://www.crimestatistics.vic.gov.au/crime-statistics/latest-crime-data-by-area" target="_blank" rel="noopener noreferrer" class="font-semibold text-rose-700 hover:underline">CSA 官网核验 ↗</a>
+        </div>
       `;
 
       // 卡片 05：附近公屋与社会住房分布
@@ -2418,21 +2441,27 @@
         <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 bg-slate-50 px-3 py-2 rounded-xl border border-slate-200/70">
           <span>核验 ${r.suburb} 官方区域大盘统计：</span>
           <div class="flex flex-wrap gap-2 font-semibold">
-            <a href="${reaLookupUrl}" target="_blank" rel="noopener noreferrer" onclick="openExternalValuationLink(event, '${reaLookupUrl}', 'realestate.com.au 区域大盘')" class="text-rose-700 hover:underline">realestate.com.au ↗</a>
+            <a href="${reaLookupUrl}" target="_blank" rel="noopener noreferrer" class="text-rose-700 hover:underline">realestate.com.au ↗</a>
             <span>·</span>
-            <a href="${domainLookupUrl}" target="_blank" rel="noopener noreferrer" onclick="openExternalValuationLink(event, '${domainLookupUrl}', 'Domain 区域档案')" class="text-emerald-700 hover:underline">Domain Suburb Profile ↗</a>
+            <a href="${domainLookupUrl}" target="_blank" rel="noopener noreferrer" class="text-emerald-700 hover:underline">Domain Suburb Profile ↗</a>
             <span>·</span>
-            <a href="${propComLookupUrl}" target="_blank" rel="noopener noreferrer" onclick="openExternalValuationLink(event, '${propComLookupUrl}', 'property.com.au 区域统计')" class="text-blue-700 hover:underline">property.com.au ↗</a>
+            <a href="${propComLookupUrl}" target="_blank" rel="noopener noreferrer" class="text-blue-700 hover:underline">property.com.au ↗</a>
           </div>
         </div>
       `;
 
-      // 卡片 08：市场估价（直接指向对应这套门牌房产的官方独立档案页面）
+      // 卡片 08：市场估价（直接指向对应这套门牌房产的实际官方网页，适配澳洲标准街道缩写）
       const streetOnlyPart = (r.address.split(',')[0] || r.address).trim();
-      const streetSlug = streetOnlyPart.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-      const reaPropUrl = `https://www.realestate.com.au/property/${cleanSlug}`;
-      const propComPropertyUrl = `https://www.property.com.au/vic/${suburbSlug}/${streetSlug}/`;
-      const domainPropUrl = `https://www.domain.com.au/property-profile/${cleanSlug}`;
+      const abbrStreetPart = toAuStreetAbbr(streetOnlyPart);
+      const streetSlug = abbrStreetPart.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      const domainFullSlug = `${streetOnlyPart}, ${r.suburb} VIC ${r.postcode}`.toLowerCase().replace(/,/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      const reaPropUrl = `https://www.realestate.com.au/vic/${suburbSlug}/`;
+      const propComPropertyUrl = streetSlug
+        ? `https://www.property.com.au/vic/${suburbSlug}/${streetSlug}/`
+        : `https://www.property.com.au/vic/${suburbSlug}/`;
+      const domainPropUrl = streetSlug
+        ? `https://www.domain.com.au/property-profile/${domainFullSlug}`
+        : `https://www.domain.com.au/suburb-profile/${r.suburb.toLowerCase().replace(/\s+/g, '-')}-vic-${r.postcode}`;
 
       function resolvePlatformLink(v) {
         if (v && typeof v.url === 'string' && /^https?:\/\//i.test(v.url)) return v.url;
@@ -2543,7 +2572,7 @@
                 </div>
                 <div class="text-[11px] text-slate-500 mt-0.5">查询 ${r.address} 的独立估价区间与周租评估</div>
               </div>
-              <a href="${reaPropUrl}" target="_blank" rel="noopener noreferrer" onclick="openExternalValuationLink(event, '${reaPropUrl}', 'realestate.com.au')" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs shrink-0 text-center transition">
+              <a href="${reaPropUrl}" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs shrink-0 text-center transition">
                 前往查询 ↗
               </a>
             </div>
@@ -2556,7 +2585,7 @@
                 </div>
                 <div class="text-[11px] text-slate-500 mt-0.5">查询 ${r.address} 的地块档案与独立市场估值</div>
               </div>
-              <a href="${propComPropertyUrl}" target="_blank" rel="noopener noreferrer" onclick="openExternalValuationLink(event, '${propComPropertyUrl}', 'property.com.au')" class="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-bold text-xs shrink-0 text-center transition">
+              <a href="${propComPropertyUrl}" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-bold text-xs shrink-0 text-center transition">
                 前往查询 ↗
               </a>
             </div>
@@ -2569,7 +2598,7 @@
                 </div>
                 <div class="text-[11px] text-slate-500 mt-0.5">查询 ${r.address} 的 Domain 独立市场估价区间</div>
               </div>
-              <a href="${domainPropUrl}" target="_blank" rel="noopener noreferrer" onclick="openExternalValuationLink(event, '${domainPropUrl}', 'Domain')" class="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold text-xs shrink-0 text-center transition">
+              <a href="${domainPropUrl}" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold text-xs shrink-0 text-center transition">
                 前往查询 ↗
               </a>
             </div>
