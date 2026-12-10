@@ -630,6 +630,7 @@ export default async function handler(req, res) {
     let vicSchools = null;
     let realPois = null;
     let csaLiveStats = null;
+    let vgvLive10y = null;
     let geminiData = null;
 
     try {
@@ -762,8 +763,6 @@ export default async function handler(req, res) {
         return null;
       })();
 
-      let csaLiveStats = null;
-      let vgvLive10y = null;
       [vicPlanning, vicParcel, vicSchools, realPois, csaLiveStats, vgvLive10y, geminiData] = await Promise.all([
         planningPromise,
         parcelPromise,
